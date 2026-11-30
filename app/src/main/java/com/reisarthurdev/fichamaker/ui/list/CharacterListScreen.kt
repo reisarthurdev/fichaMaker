@@ -73,6 +73,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.reisarthurdev.fichamaker.data.model.Character
 import com.reisarthurdev.fichamaker.data.rules.CharacterStats
 import com.reisarthurdev.fichamaker.ui.components.Avatar
+import com.reisarthurdev.fichamaker.ui.components.CollapsingTitleTopBar
 import com.reisarthurdev.fichamaker.ui.components.ExpandableFab
 import com.reisarthurdev.fichamaker.ui.components.FabMenuItem
 import androidx.compose.foundation.rememberScrollState
@@ -99,7 +100,6 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
@@ -178,8 +178,8 @@ fun CharacterListScreen(
         Scaffold(
             modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
             topBar = {
-                LargeTopAppBar(
-                    title = { Text("Fichas") },
+                CollapsingTitleTopBar(
+                    title = "Fichas",
                     navigationIcon = {
                         IconButton(onClick = { scope.launch { drawerState.open() } }) {
                             Icon(Icons.Filled.Menu, contentDescription = "Menu")
