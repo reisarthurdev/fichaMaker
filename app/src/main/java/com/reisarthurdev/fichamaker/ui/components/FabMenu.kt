@@ -1,7 +1,7 @@
 package com.reisarthurdev.fichamaker.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -57,8 +57,11 @@ fun ExpandableFab(
         label = "fabCorner",
     )
     val rotation by animateFloatAsState(if (expanded) 135f else 0f, bouncy, label = "fabRotation") // + girado 135° = ×
-    val container by animateColorAsState(if (expanded) colors.primary else colors.primaryContainer, label = "fabContainer")
-    val content by animateColorAsState(if (expanded) colors.onPrimary else colors.onPrimaryContainer, label = "fabContent")
+    // Anima só o "quanto está aberto" (0..1) e mistura as cores do tema atual. Assim, ao trocar
+    // o tema, o FAB muda junto com o resto da tela, sem uma transição de cor atrasada.
+    val openFraction by animateFloatAsState(if (expanded) 1f else 0f, tween(200), label = "fabOpen")
+    val container = lerp(colors.primaryContainer, colors.primary, openFraction)
+    val content = lerp(colors.onPrimaryContainer, colors.onPrimary, openFraction)
 
     Column(
         modifier = modifier,

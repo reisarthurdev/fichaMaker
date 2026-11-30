@@ -15,7 +15,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,8 +23,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
@@ -54,7 +51,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -97,6 +93,20 @@ import com.reisarthurdev.fichamaker.data.room.DiscoveredRoom
 import com.reisarthurdev.fichamaker.data.room.RoomState
 import com.reisarthurdev.fichamaker.ui.room.rememberRoomManager
 import com.reisarthurdev.fichamaker.ui.room.statusText
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.NavigationDrawerItemDefaults
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.key
+import androidx.compose.ui.platform.LocalConfiguration
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -106,6 +116,7 @@ fun CharacterListScreen(
     onCreate: () -> Unit,
     onOpen: (String) -> Unit,
     onOpenRoom: () -> Unit,
+    onOpenSettings: () -> Unit,
     viewModel: CharacterListViewModel = viewModel(factory = CharacterListViewModel.Factory),
 ) {
     val characters by viewModel.characters.collectAsStateWithLifecycle()
@@ -129,8 +140,10 @@ fun CharacterListScreen(
         rooms.startDiscovery()
         onStopOrDispose { rooms.stopDiscovery() }
     }
-    // Barra pequena: título no canto superior esquerdo; só muda de cor ao rolar a lista.
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    // Barra grande: "Fichas" começa grande embaixo do ☰ e sobe para o lado dele ao rolar.
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    BackHandler(enabled = drawerState.isOpen) { scope.launch { drawerState.close() } }
 
     // Seletor de arquivos do sistema. "*/*" porque muitos apps mandam .json como tipo genérico;
     // o conteúdo é validado na importação.
@@ -148,76 +161,110 @@ fun CharacterListScreen(
     }
     BackHandler(enabled = fabExpanded) { fabExpanded = false }
 
-    Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        topBar = {
-            TopAppBar(title = { Text("Fichas") }, scrollBehavior = scrollBehavior)
-        },
-        floatingActionButton = {
-            ExpandableFab(
-                expanded = fabExpanded,
-                onExpandedChange = { fabExpanded = it },
-                items = listOf(
-                    FabMenuItem("Criar sala", Icons.Filled.Groups) { showCreateRoom = true },
-                    FabMenuItem("Importar ficha", Icons.Filled.FileOpen) { importLauncher.launch(arrayOf("*/*")) },
-                    FabMenuItem("Criar ficha", Icons.Filled.PersonAdd, onCreate),
-                ),
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            AppDrawer(
+                onFichas = { scope.launch { drawerState.close() } },
+                onSettings = {
+                    scope.launch {
+                        drawerState.close()
+                        onOpenSettings()
+                    }
+                },
             )
         },
-        snackbarHost = { SnackbarHost(snackbar) },
-    ) { padding ->
-        Box(Modifier.fillMaxSize()) {
-            val list = characters
-            // Sempre uma lista rolável (mesmo vazia): assim a "esticada" do Android aparece aqui também.
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = padding.calculateTopPadding() + 8.dp,
-                    bottom = padding.calculateBottomPadding() + 96.dp, // espaço para o FAB não cobrir o último card
-                ),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                session?.let { current ->
-                    item(key = "session") { SessionBanner(current, onOpenRoom) }
-                }
-                items(joinableRooms, key = { "room-" + it.id }) { room ->
-                    RoomCard(room) { joiningRoom = room }
-                }
-                when {
-                    list == null -> item(key = "loading") {
-                        Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator() }
-                    }
-                    list.isEmpty() -> item(key = "empty") { EmptyState(Modifier.fillParentMaxHeight(0.7f).fillMaxWidth()) }
-                    else -> items(list, key = { it.id }) { character ->
-                        CharacterCard(
-                            character = character,
-                            onClick = { onOpen(character.id) },
-                            onShare = {
-                                scope.launch { shareFile(context, viewModel.exportToCache(character), character.name) }
-                            },
-                            onSaveFile = {
-                                pendingSave = character
-                                saveLauncher.launch(CharacterListViewModel.exportFileName(character))
-                            },
-                            onDelete = { pendingDelete = character },
-                        )
-                    }
-                }
-            }
-
-            // Véu atrás do menu do FAB: escurece a lista e fecha o menu ao tocar fora.
-            AnimatedVisibility(visible = fabExpanded, enter = fadeIn(), exit = fadeOut()) {
-                Box(
+    ) {
+        Scaffold(
+            modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+            topBar = {
+                LargeTopAppBar(
+                    title = { Text("Fichas") },
+                    navigationIcon = {
+                        IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                            Icon(Icons.Filled.Menu, contentDescription = "Menu")
+                        }
+                    },
+                    scrollBehavior = scrollBehavior,
+                )
+            },
+            floatingActionButton = {
+                ExpandableFab(
+                    expanded = fabExpanded,
+                    onExpandedChange = { fabExpanded = it },
+                    items = listOf(
+                        FabMenuItem("Criar sala", Icons.Filled.Groups) { showCreateRoom = true },
+                        FabMenuItem("Importar ficha", Icons.Filled.FileOpen) { importLauncher.launch(arrayOf("*/*")) },
+                        FabMenuItem("Criar ficha", Icons.Filled.PersonAdd, onCreate),
+                    ),
+                )
+            },
+            snackbarHost = { SnackbarHost(snackbar) },
+        ) { padding ->
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val list = characters
+                val screenHeight = maxHeight
+                // O Android só "estica" quando a lista consegue rolar. Com poucas fichas ela cabe na tela,
+                // então o conteúdo tem sempre pelo menos 1 dp a mais que a tela: a esticada aparece sempre,
+                // e a barra grande também recolhe ao arrastar.
+                Column(
                     Modifier
                         .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                        ) { fabExpanded = false },
-                )
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = screenHeight + 1.dp)
+                            .padding(
+                                start = 16.dp,
+                                end = 16.dp,
+                                top = padding.calculateTopPadding() + 8.dp,
+                                bottom = padding.calculateBottomPadding() + 96.dp, // espaço para o FAB não cobrir o último card
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        session?.let { current -> SessionBanner(current, onOpenRoom) }
+                        joinableRooms.forEach { room ->
+                            key("room-" + room.id) { RoomCard(room) { joiningRoom = room } }
+                        }
+                        when {
+                            list == null -> Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) {
+                                CircularProgressIndicator()
+                            }
+                            list.isEmpty() -> EmptyState(Modifier.height(screenHeight * 0.6f).fillMaxWidth())
+                            else -> list.forEach { character ->
+                                key(character.id) {
+                                    CharacterCard(
+                                        character = character,
+                                        onClick = { onOpen(character.id) },
+                                        onShare = {
+                                            scope.launch { shareFile(context, viewModel.exportToCache(character), character.name) }
+                                        },
+                                        onSaveFile = {
+                                            pendingSave = character
+                                            saveLauncher.launch(CharacterListViewModel.exportFileName(character))
+                                        },
+                                        onDelete = { pendingDelete = character },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Véu atrás do menu do FAB: escurece a lista e fecha o menu ao tocar fora.
+                AnimatedVisibility(visible = fabExpanded, enter = fadeIn(), exit = fadeOut()) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) { fabExpanded = false },
+                    )
+                }
             }
         }
     }
@@ -403,7 +450,6 @@ private fun SessionBanner(state: RoomState, onOpen: () -> Unit) {
                 )
                 Text(state.statusText(), style = MaterialTheme.typography.bodySmall)
             }
-            Text("Abrir", style = MaterialTheme.typography.labelLarge)
         }
     }
 }
@@ -442,7 +488,6 @@ private fun CreateRoomDialog(initialName: String, onDismiss: () -> Unit, onCreat
                     value = name,
                     onValueChange = { name = it.take(40) },
                     label = { Text("Seu nome (mestre)") },
-                    supportingText = { Text("A sala vai se chamar \"Sala de ${name.trim().ifBlank { "…" }}\"") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -491,4 +536,31 @@ private fun PickCharacterDialog(
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
     )
+}
+
+/** Menu lateral: ocupa 2/3 da largura da tela e desliza da esquerda. */
+@Composable
+private fun AppDrawer(onFichas: () -> Unit, onSettings: () -> Unit) {
+    val width = (LocalConfiguration.current.screenWidthDp * 2 / 3).dp
+    ModalDrawerSheet(Modifier.width(width)) {
+        Text(
+            "fichamaker",
+            style = MaterialTheme.typography.headlineSmall,
+            modifier = Modifier.padding(start = 28.dp, top = 24.dp, bottom = 20.dp),
+        )
+        NavigationDrawerItem(
+            label = { Text("Fichas") },
+            icon = { Icon(Icons.Filled.Home, contentDescription = null) },
+            selected = true,
+            onClick = onFichas,
+            modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
+        )
+        NavigationDrawerItem(
+            label = { Text("Configurações") },
+            icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
+            selected = false,
+            onClick = onSettings,
+            modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
+        )
+    }
 }

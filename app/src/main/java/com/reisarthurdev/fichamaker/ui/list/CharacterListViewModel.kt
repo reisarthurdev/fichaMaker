@@ -26,7 +26,7 @@ class CharacterListViewModel(private val app: FichaApp) : ViewModel() {
 
     fun delete(character: Character) = viewModelScope.launch { repository.delete(character) }
 
-    /** Lê um .json escolhido pelo usuário e salva como ficha nova. */
+    /** Lê um .json (uma ficha ou um backup) escolhido pelo usuário e salva tudo como fichas novas. */
     fun import(uri: Uri) = viewModelScope.launch {
         val result = runCatching {
             val text = withContext(Dispatchers.IO) {
@@ -36,13 +36,15 @@ class CharacterListViewModel(private val app: FichaApp) : ViewModel() {
                     bytes.decodeToString()
                 } ?: error("Não foi possível abrir o arquivo")
             }
-            val character = withContext(Dispatchers.IO) { transfer.import(text) }
-            repository.save(character)
-            character
+            val imported = withContext(Dispatchers.IO) { transfer.import(text) }
+            imported.forEach { repository.save(it) }
+            imported
         }
         _messages.send(
             result.fold(
-                onSuccess = { "Ficha \"${it.name}\" importada" },
+                onSuccess = { list ->
+                    if (list.size == 1) "Ficha \"${list.first().name}\" importada" else "${list.size} fichas importadas"
+                },
                 onFailure = { it.message ?: "Não foi possível importar" },
             ),
         )

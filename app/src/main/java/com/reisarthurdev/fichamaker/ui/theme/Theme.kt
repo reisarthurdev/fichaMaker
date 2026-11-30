@@ -38,10 +38,13 @@ private val DarkFallback = darkColorScheme(
 @Composable
 fun FichaMakerTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    dynamicColor: Boolean = true,
     content: @Composable () -> Unit,
 ) {
+    // Sem animação aqui de propósito: o esquema inteiro troca num único quadro, então
+    // todos os elementos mudam de cor exatamente ao mesmo tempo.
     val colorScheme = when {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }

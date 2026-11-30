@@ -107,7 +107,8 @@ fun RoomScreen(onBack: () -> Unit, onOpenMember: (String) -> Unit) {
                     }
                 },
                 actions = {
-                    TextButton(onClick = { confirmLeave = true }) {
+                    // Botão preenchido (fundo claro no tema escuro) para destacar a saída.
+                    Button(onClick = { confirmLeave = true }, modifier = Modifier.padding(end = 8.dp)) {
                         Text(if (room.isHost) "Fechar sala" else "Sair")
                     }
                 },
@@ -124,12 +125,7 @@ fun RoomScreen(onBack: () -> Unit, onOpenMember: (String) -> Unit) {
             )
             room.members.isEmpty() -> CenteredMessage(
                 modifier = Modifier.padding(padding),
-                title = if (room.isHost) "Aguardando jogadores" else "Carregando a sala…",
-                body = if (room.isHost) {
-                    "Peça para os jogadores abrirem o fichamaker no mesmo Wi-Fi: \"${room.roomName}\" aparece no topo da tela inicial deles."
-                } else {
-                    "Conectando ao aparelho do mestre."
-                },
+                title = if (room.isHost) "Aguardando jogadores..." else "Carregando a sala...",
             )
             else -> LazyColumn(
                 contentPadding = PaddingValues(
@@ -235,7 +231,7 @@ private fun OnlineDot(online: Boolean, modifier: Modifier = Modifier) {
 private fun CenteredMessage(
     modifier: Modifier,
     title: String,
-    body: String,
+    body: String? = null,
     action: String? = null,
     onAction: () -> Unit = {},
 ) {
@@ -249,8 +245,10 @@ private fun CenteredMessage(
         Icon(Icons.Filled.Groups, contentDescription = null, modifier = Modifier.size(72.dp), tint = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(16.dp))
         Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(8.dp))
-        Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        if (body != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        }
         if (action != null) {
             Spacer(Modifier.height(24.dp))
             Button(onClick = onAction) { Text(action) }

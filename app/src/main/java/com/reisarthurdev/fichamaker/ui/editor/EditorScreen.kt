@@ -111,12 +111,14 @@ fun EditorScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            // Sem botão Salvar: este texto avisa o que está acontecendo.
-                            Text(
-                                if (character.name.isBlank()) "Dê um nome para salvar" else "Salvo automaticamente",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (character.name.isBlank()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            // Salva sozinho; só avisa quando não dá para salvar (sem nome).
+                            if (character.name.isBlank()) {
+                                Text(
+                                    "Dê um nome para salvar",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
                         }
                     },
                     navigationIcon = {

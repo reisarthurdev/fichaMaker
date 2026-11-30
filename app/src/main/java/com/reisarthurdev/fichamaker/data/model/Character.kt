@@ -149,3 +149,15 @@ data class ExportedCharacter(
         const val FORMAT = "fichamaker"
     }
 }
+
+/** Backup com várias fichas num arquivo só (Configurações → Exportar todas as fichas). */
+@Serializable
+data class ExportedBackup(
+    val format: String = FORMAT,
+    val version: Int = 1,
+    val characters: List<ExportedCharacter>,
+) {
+    companion object {
+        const val FORMAT = "fichamaker-backup"
+    }
+}
