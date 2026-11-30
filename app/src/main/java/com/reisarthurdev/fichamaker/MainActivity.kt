@@ -1,6 +1,24 @@
 package com.reisarthurdev.fichamaker
 
 import android.os.Bundle
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import com.reisarthurdev.fichamaker.data.storage.AppSettings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
@@ -33,20 +51,72 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val settings = (application as FichaApp).settings
         setContent {
-            val theme by settings.theme.collectAsStateWithLifecycle()
-            val darkTheme = when (theme.mode) {
-                ThemeMode.SYSTEM -> isSystemInDarkTheme()
-                ThemeMode.LIGHT -> false
-                ThemeMode.DARK -> true
-            }
-            // Ícones da barra de status/navegação seguem o tema do app, não o do sistema.
-            DisposableEffect(darkTheme) {
-                val style = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { darkTheme }
-                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
-                onDispose {}
-            }
-            FichaMakerTheme(darkTheme = darkTheme, dynamicColor = theme.dynamicColor) {
+            ThemedApp(settings)
+        }
+    }
+}
+
+/** Duração do fade entre temas. */
+private const val THEME_FADE_MS = 350
+
+/**
+ * Aplica o tema escolhido com um fade na tela inteira. Na troca, grava uma "foto" da tela no
+ * tema antigo, aplica o tema novo por baixo (tudo de uma vez) e some com a foto aos poucos.
+ * Assim nenhum elemento muda de cor no seu próprio ritmo: a tela toda passa de um tema ao outro.
+ */
+@Composable
+private fun ThemedApp(settings: AppSettings) {
+    val requested by settings.theme.collectAsStateWithLifecycle()
+    // Tema efetivamente aplicado; só alcança o pedido depois que a foto do tema antigo foi tirada.
+    var applied by remember { mutableStateOf(requested) }
+    val screen = rememberGraphicsLayer()
+    var snapshot by remember { mutableStateOf<ImageBitmap?>(null) }
+    val snapshotAlpha = remember { Animatable(0f) }
+
+    LaunchedEffect(requested) {
+        if (requested == applied) return@LaunchedEffect
+        snapshot = runCatching { screen.toImageBitmap() }.getOrNull()
+        snapshotAlpha.snapTo(1f)
+        applied = requested
+        snapshotAlpha.animateTo(0f, tween(THEME_FADE_MS))
+        snapshot = null
+    }
+
+    val darkTheme = when (applied.mode) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
+    // Ícones da barra de status/navegação seguem o tema do app, não o do sistema.
+    val activity = LocalContext.current as ComponentActivity
+    DisposableEffect(darkTheme) {
+        val style = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { darkTheme }
+        activity.enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+        onDispose {}
+    }
+
+    FichaMakerTheme(darkTheme = darkTheme, dynamicColor = applied.dynamicColor) {
+        Box(Modifier.fillMaxSize()) {
+            // Grava cada quadro do app num GraphicsLayer, de onde sai a "foto" na hora da troca.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .drawWithContent {
+                        screen.record { this@drawWithContent.drawContent() }
+                        drawLayer(screen)
+                    },
+            ) {
                 AppNavHost()
+            }
+            snapshot?.let { image ->
+                Image(
+                    bitmap = image,
+                    contentDescription = null,
+                    contentScale = ContentScale.FillBounds,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = snapshotAlpha.value },
+                )
             }
         }
     }
