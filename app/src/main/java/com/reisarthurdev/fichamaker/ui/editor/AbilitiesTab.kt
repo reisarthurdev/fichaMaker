@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoFixHigh
-import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.Circle
 import androidx.compose.material.icons.filled.Remove
@@ -78,24 +76,25 @@ fun AbilitiesTab(
                     "${cls.abilityPriority.joinToString(" > ") { it.short }}.",
             )
             // Linha 1: array padrão e compra de pontos dividindo a largura; linha 2: rolagem ocupando tudo.
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(
+            // Sem ícone e com quebra de linha permitida: em telas estreitas (ou fonte grande) o texto
+            // inteiro cabe em vez de ser cortado.
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(
                     onClick = {
                         onUpdate {
                             it.copy(baseScores = Rules.distributeByPriority(Rules.standardArray, cls.abilityPriority), pointBuy = false)
                         }
                     },
-                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     modifier = Modifier.weight(1f),
                 ) {
-                    Icon(Icons.Filled.AutoFixHigh, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text("Array padrão", Modifier.padding(start = 8.dp), maxLines = 1)
+                    ButtonLabel("Array padrão")
                 }
                 // Preenchido enquanto o modo de compra de pontos está ativo; contornado quando não.
                 val startPointBuy = {
                     onUpdate { it.copy(baseScores = Ability.entries.associateWith { Rules.POINT_BUY_MIN }, pointBuy = true) }
                 }
-                val pointBuyPadding = PaddingValues(horizontal = 12.dp)
+                val pointBuyPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                 if (character.pointBuy) {
                     FilledTonalButton(onClick = startPointBuy, modifier = Modifier.weight(1f), contentPadding = pointBuyPadding) {
                         PointBuyLabel()
@@ -379,7 +378,9 @@ private fun baseLimits(character: Character, ability: Ability): BaseLimits {
 }
 
 @Composable
-private fun PointBuyLabel() {
-    Icon(Icons.Filled.Calculate, contentDescription = null, modifier = Modifier.size(18.dp))
-    Text("Compra de pontos", Modifier.padding(start = 8.dp), maxLines = 1)
+private fun PointBuyLabel() = ButtonLabel("Compra de pontos")
+
+@Composable
+private fun ButtonLabel(text: String) {
+    Text(text, textAlign = TextAlign.Center, maxLines = 2)
 }
