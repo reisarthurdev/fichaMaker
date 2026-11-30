@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Sem permissão de INTERNET: o app é 100% offline. A foto vem do Photo Picker, que não exige permissão. -->
+<!--
+    Rede só local: INTERNET é a permissão que o Android exige para abrir qualquer socket, inclusive
+    dentro do Wi-Fi de casa. O app não fala com nenhum servidor na internet; as salas usam só a rede local.
+    A foto vem do Photo Picker, que não exige permissão.
+-->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Recebe os anúncios mDNS das salas mesmo em aparelhos que filtram multicast. -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
 
     <application
         android:name=".FichaApp"

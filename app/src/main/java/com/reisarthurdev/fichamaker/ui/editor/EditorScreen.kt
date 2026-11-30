@@ -16,7 +16,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Backpack
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.outlined.AutoStories
@@ -25,6 +24,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Scaffold
@@ -84,19 +84,18 @@ fun EditorScreen(
         viewModel.messages.collect { snackbar.showSnackbar(it) }
     }
 
-    val save: () -> Unit = {
+    // Sair: grava o que faltar. Ficha sem nome não pode ser salva, então pergunta antes de descartar.
+    val requestClose: () -> Unit = {
         scope.launch {
-            if (viewModel.save()) {
-                onClose()
-            } else {
-                nameError = true
-                pagerState.animateScrollToPage(EditorTab.BASICS.ordinal)
-                snackbar.showSnackbar("Dê um nome ao personagem para salvar")
+            when {
+                viewModel.flush() -> onClose()
+                viewModel.hasUnsavedChanges() -> {
+                    nameError = true
+                    showDiscardDialog = true
+                }
+                else -> onClose()
             }
         }
-    }
-    val requestClose: () -> Unit = {
-        if (viewModel.hasChanges()) showDiscardDialog = true else onClose()
     }
 
     BackHandler(onBack = requestClose)
@@ -106,21 +105,23 @@ fun EditorScreen(
             Column {
                 TopAppBar(
                     title = {
-                        Text(
-                            if (viewModel.isNew && character.name.isBlank()) "Nova ficha" else character.name.ifBlank { "Ficha" },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Column {
+                            Text(
+                                if (viewModel.isNew && character.name.isBlank()) "Nova ficha" else character.name.ifBlank { "Ficha" },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            // Sem botão Salvar: este texto avisa o que está acontecendo.
+                            Text(
+                                if (character.name.isBlank()) "Dê um nome para salvar" else "Salvo automaticamente",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (character.name.isBlank()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     },
                     navigationIcon = {
                         IconButton(onClick = requestClose) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
-                        }
-                    },
-                    actions = {
-                        Button(onClick = save, modifier = Modifier.padding(end = 8.dp)) {
-                            Icon(Icons.Filled.Check, contentDescription = null)
-                            Text("Salvar", modifier = Modifier.padding(start = 8.dp))
                         }
                     },
                 )
@@ -180,11 +181,14 @@ fun EditorScreen(
     if (showDiscardDialog) {
         AlertDialog(
             onDismissRequest = { showDiscardDialog = false },
-            title = { Text("Sair sem salvar?") },
-            text = { Text("As alterações desta ficha serão perdidas.") },
+            title = { Text("Ficha sem nome") },
+            text = { Text("A ficha só é salva quando tem nome. Se sair agora, o que não foi salvo será perdido.") },
             // "Cancelar" (ficar na ficha) é o botão de destaque: é a opção segura.
             confirmButton = {
-                Button(onClick = { showDiscardDialog = false }) { Text("Cancelar") }
+                Button(onClick = {
+                    showDiscardDialog = false
+                    scope.launch { pagerState.animateScrollToPage(EditorTab.BASICS.ordinal) }
+                }) { Text("Cancelar") }
             },
             dismissButton = {
                 TextButton(onClick = {

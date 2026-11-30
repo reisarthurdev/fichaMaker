@@ -12,26 +12,35 @@ import com.reisarthurdev.fichamaker.FichaApp
 import com.reisarthurdev.fichamaker.data.model.Character
 import com.reisarthurdev.fichamaker.data.model.InventoryEntry
 import com.reisarthurdev.fichamaker.data.rules.CharacterStats
-import com.reisarthurdev.fichamaker.data.rules.DndClasses
 import com.reisarthurdev.fichamaker.data.rules.ItemCatalog
 import com.reisarthurdev.fichamaker.data.storage.CharacterRepository
 import com.reisarthurdev.fichamaker.data.storage.PhotoStorage
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 const val NEW_CHARACTER_ID = "new"
 
 typealias CharacterUpdate = (Character) -> Character
 
+/** Espera depois da última edição antes de gravar: evita escrever no disco a cada letra digitada. */
+private const val AUTOSAVE_DELAY_MS = 400L
+
 /**
- * Mantém um rascunho da ficha. Nada vai pro disco até [save]; se o usuário descartar,
- * as fotos importadas durante a edição são apagadas para não deixar lixo.
+ * Edita uma ficha com salvamento automático. Toda mudança vai para o disco ~0,4 s depois,
+ * desde que a ficha tenha nome (único campo obrigatório). Isso também alimenta a sala em
+ * tempo real: o que é salvo aqui é o que o mestre vê.
  */
+@OptIn(FlowPreview::class)
 class EditorViewModel(
     private val repository: CharacterRepository,
     private val photos: PhotoStorage,
@@ -47,12 +56,61 @@ class EditorViewModel(
     private val _messages = Channel<String>(Channel.BUFFERED)
     val messages = _messages.receiveAsFlow()
 
-    /** Fotos copiadas nesta edição e ainda não confirmadas por um save. */
+    private val saveLock = Mutex()
+
+    /** Último rascunho gravado (para não regravar o que não mudou). */
+    private var lastSavedDraft: Character? = original
+
+    /** Foto que está gravada no disco como parte da ficha salva. */
+    private var committedPhoto: String? = original?.photoFile
+
+    /** Fotos importadas nesta edição que ainda não viraram parte de uma ficha salva. */
     private val pendingPhotos = mutableSetOf<String>()
 
-    fun hasChanges(): Boolean = _draft.value != initial
+    init {
+        viewModelScope.launch {
+            _draft.drop(1).debounce(AUTOSAVE_DELAY_MS).collect { saveNow() }
+        }
+    }
 
     fun update(transform: CharacterUpdate) = _draft.update(transform)
+
+    /** Ficha com nome pode ser salva; sem nome, não. */
+    val canSave: Boolean get() = _draft.value.name.isNotBlank()
+
+    /** Algo foi editado e ainda não está no disco? */
+    fun hasUnsavedChanges(): Boolean = _draft.value != (lastSavedDraft ?: initial)
+
+    /** Grava agora (usado ao sair da tela). Devolve false se não deu para salvar por falta de nome. */
+    suspend fun flush(): Boolean {
+        if (!canSave) return false
+        saveNow()
+        return true
+    }
+
+    private suspend fun saveNow() = saveLock.withLock {
+        val current = _draft.value
+        if (current.name.isBlank() || current == lastSavedDraft) return@withLock
+        val toSave = prepareForSave(current)
+        repository.save(toSave)
+        lastSavedDraft = current
+        cleanUpPhotos(keep = toSave.photoFile)
+    }
+
+    private fun prepareForSave(current: Character) = current.copy(
+        name = current.name.trim(),
+        // Guarda o PV calculado para a ficha continuar coerente se o modo automático for desligado depois.
+        maxHp = CharacterStats(current).maxHp,
+        updatedAt = System.currentTimeMillis(),
+    )
+
+    /** Depois de salvar: apaga a foto antiga se mudou e as importadas que acabaram não usadas. */
+    private fun cleanUpPhotos(keep: String?) {
+        if (committedPhoto != null && committedPhoto != keep) photos.delete(committedPhoto)
+        pendingPhotos.filter { it != keep }.forEach(photos::delete)
+        pendingPhotos.clear()
+        committedPhoto = keep
+    }
 
     fun setPhoto(context: Context, uri: Uri) {
         viewModelScope.launch {
@@ -70,13 +128,34 @@ class EditorViewModel(
 
     fun addItem(itemId: String, quantity: Int = 1) = update { c ->
         val item = ItemCatalog.get(itemId)
-        c.copy(inventory = c.inventory + InventoryEntry(itemId = itemId, quantity = quantity, equipped = item?.equippable == true))
+        // Já entra equipado se for arma/armadura que a classe sabe usar.
+        val equip = item != null && CharacterStats(c).canEquip(item)
+        c.copy(inventory = c.inventory + InventoryEntry(itemId = itemId, quantity = quantity, equipped = equip))
     }
 
+    /**
+     * Kit inicial: na primeira vez adiciona tudo; depois, só o que estiver faltando
+     * (somando na quantidade de um item que já existe, em vez de duplicar a linha).
+     */
     fun addStartingEquipment() {
-        val cls = DndClasses.get(_draft.value.classId)
-        cls.startingEquipment.forEach { (itemId, qty) -> addItem(itemId, qty) }
-        viewModelScope.launch { _messages.send("Equipamento inicial de ${cls.name} adicionado") }
+        val missing = CharacterStats(_draft.value).missingStartingEquipment
+        if (missing.isEmpty()) return
+        update { c ->
+            val stats = CharacterStats(c)
+            val inventory = c.inventory.toMutableList()
+            missing.forEach { (item, quantity) ->
+                val index = inventory.indexOfFirst { it.itemId == item.id }
+                if (index >= 0) {
+                    inventory[index] = inventory[index].copy(quantity = inventory[index].quantity + quantity)
+                } else {
+                    inventory += InventoryEntry(itemId = item.id, quantity = quantity, equipped = stats.canEquip(item))
+                }
+            }
+            c.copy(inventory = inventory)
+        }
+        viewModelScope.launch {
+            _messages.send("Adicionado: " + missing.joinToString(", ") { (item, qty) -> if (qty > 1) "$qty× ${item.name}" else item.name })
+        }
     }
 
     /** Descanso longo: PV cheios, espaços de magia de volta, metade dos dados de vida recuperados. */
@@ -95,28 +174,17 @@ class EditorViewModel(
         viewModelScope.launch { _messages.send("Descanso longo concluído") }
     }
 
-    /** Retorna false se faltar o nome (único campo obrigatório). */
-    suspend fun save(): Boolean {
-        val current = _draft.value
-        if (current.name.isBlank()) return false
-        val stats = CharacterStats(current)
-        val toSave = current.copy(
-            name = current.name.trim(),
-            // Guarda o PV calculado para a ficha continuar coerente se o modo automático for desligado depois.
-            maxHp = stats.maxHp,
-            updatedAt = System.currentTimeMillis(),
-        )
-        repository.save(toSave)
-        // Limpa fotos que foram trocadas: as importadas e não usadas, e a antiga se mudou.
-        (pendingPhotos - setOfNotNull(toSave.photoFile)).forEach(photos::delete)
-        if (original?.photoFile != null && original.photoFile != toSave.photoFile) photos.delete(original.photoFile)
-        pendingPhotos.clear()
-        return true
-    }
-
     override fun onCleared() {
-        // Saiu sem salvar: descarta fotos importadas que ninguém referencia.
-        pendingPhotos.forEach(photos::delete)
+        val current = _draft.value
+        if (current.name.isNotBlank() && current != lastSavedDraft) {
+            // A tela fechou antes do salvamento automático: grava pelo escopo do repositório.
+            val toSave = prepareForSave(current)
+            repository.saveInBackground(toSave)
+            cleanUpPhotos(keep = toSave.photoFile)
+        } else {
+            // Nada a salvar (ou ficha sem nome descartada): apaga fotos importadas que ficaram órfãs.
+            pendingPhotos.filter { it != committedPhoto }.forEach(photos::delete)
+        }
     }
 
     companion object {

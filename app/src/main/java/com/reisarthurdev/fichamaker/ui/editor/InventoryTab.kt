@@ -43,6 +43,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,6 +65,7 @@ import com.reisarthurdev.fichamaker.data.rules.ResolvedEntry
 import com.reisarthurdev.fichamaker.data.rules.formatKg
 import com.reisarthurdev.fichamaker.ui.components.HelpText
 import com.reisarthurdev.fichamaker.ui.components.IntField
+import com.reisarthurdev.fichamaker.ui.components.animatePlacement
 import com.reisarthurdev.fichamaker.ui.components.SectionCard
 import com.reisarthurdev.fichamaker.ui.components.Stepper
 import com.reisarthurdev.fichamaker.ui.components.TabColumn
@@ -81,6 +83,7 @@ fun InventoryTab(
     var showCatalog by remember { mutableStateOf(false) }
     var showCustomDialog by remember { mutableStateOf(false) }
     var editingCustom by remember { mutableStateOf<InventoryEntry?>(null) }
+    var pendingRemoval by remember { mutableStateOf<ResolvedEntry?>(null) }
 
     fun updateEntry(id: String, transform: (InventoryEntry) -> InventoryEntry) = onUpdate { c ->
         c.copy(inventory = c.inventory.map { if (it.id == id) transform(it) else it })
@@ -108,7 +111,12 @@ fun InventoryTab(
                 Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Text("Adicionar item", Modifier.padding(start = 8.dp))
             }
-            OutlinedButton(onClick = onAddStartingEquipment, modifier = Modifier.weight(1f)) {
+            // Liberado só enquanto faltar algum item do kit da classe.
+            OutlinedButton(
+                onClick = onAddStartingEquipment,
+                enabled = stats.missingStartingEquipment.isNotEmpty(),
+                modifier = Modifier.weight(1f),
+            ) {
                 Icon(Icons.Filled.Inventory2, contentDescription = null, modifier = Modifier.size(18.dp))
                 Text("Equip. inicial", Modifier.padding(start = 8.dp))
             }
@@ -116,7 +124,8 @@ fun InventoryTab(
 
         HelpText(
             "Toque em Equipar nas armas, armaduras e escudo que estiver usando: a CA e os ataques da aba Combate " +
-                "são calculados a partir deles. \"Equip. inicial\" adiciona o kit padrão da classe.",
+                "são calculados a partir deles. \"Equip. inicial\" adiciona o kit padrão da classe uma vez; " +
+                "depois só repõe o que estiver faltando.",
         )
 
         if (stats.inventory.isEmpty()) {
@@ -127,19 +136,25 @@ fun InventoryTab(
             )
         }
 
-        // Equipados primeiro, depois por categoria e nome.
-        stats.inventory
-            .sortedWith(compareBy({ !it.entry.equipped }, { it.item?.category?.ordinal ?: Int.MAX_VALUE }, { it.name }))
-            .forEach { resolved ->
-                InventoryRow(
-                    resolved = resolved,
-                    canEquip = resolved.item?.let(stats::canEquip) == true,
-                    onQuantityChange = { q -> updateEntry(resolved.entry.id) { it.copy(quantity = q) } },
-                    onToggleEquip = { updateEntry(resolved.entry.id) { it.copy(equipped = !it.equipped) } },
-                    onEdit = if (resolved.item == null) ({ editingCustom = resolved.entry }) else null,
-                    onDelete = { onUpdate { c -> c.copy(inventory = c.inventory.filterNot { it.id == resolved.entry.id }) } },
-                )
-            }
+        // Equipados primeiro, depois por categoria e nome. Cada linha tem chave própria e anima a
+        // mudança de posição: ao equipar, o item desliza para cima; ao desequipar, desce.
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            stats.inventory
+                .sortedWith(compareBy({ !it.entry.equipped }, { it.item?.category?.ordinal ?: Int.MAX_VALUE }, { it.name }))
+                .forEach { resolved ->
+                    key(resolved.entry.id) {
+                        InventoryRow(
+                            modifier = Modifier.animatePlacement(),
+                            resolved = resolved,
+                            canEquip = resolved.item?.let(stats::canEquip) == true,
+                            onQuantityChange = { q -> updateEntry(resolved.entry.id) { it.copy(quantity = q) } },
+                            onToggleEquip = { updateEntry(resolved.entry.id) { it.copy(equipped = !it.equipped) } },
+                            onEdit = if (resolved.item == null) ({ editingCustom = resolved.entry }) else null,
+                            onDelete = { pendingRemoval = resolved },
+                        )
+                    }
+                }
+        }
 
         SectionCard("Proficiências e idiomas") {
             Text(
@@ -155,6 +170,28 @@ fun InventoryTab(
                 label = "Outras proficiências e idiomas",
             )
         }
+    }
+
+    pendingRemoval?.let { resolved ->
+        AlertDialog(
+            onDismissRequest = { pendingRemoval = null },
+            icon = { Icon(Icons.Filled.Delete, contentDescription = null) },
+            title = { Text("Remover item?") },
+            text = {
+                Text(
+                    "\"${resolved.name}\"" +
+                        (if (resolved.entry.quantity > 1) " (×${resolved.entry.quantity})" else "") +
+                        " será removido do inventário.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onUpdate { c -> c.copy(inventory = c.inventory.filterNot { it.id == resolved.entry.id }) }
+                    pendingRemoval = null
+                }) { Text("Remover") }
+            },
+            dismissButton = { TextButton(onClick = { pendingRemoval = null }) { Text("Cancelar") } },
+        )
     }
 
     if (showCatalog) {
@@ -197,6 +234,7 @@ private fun CoinsRow(coins: Coins, onChange: (Coins) -> Unit) {
 @Composable
 private fun InventoryRow(
     resolved: ResolvedEntry,
+    modifier: Modifier = Modifier,
     /** false para armadura/escudo que a classe não sabe usar. */
     canEquip: Boolean,
     onQuantityChange: (Int) -> Unit,
@@ -206,7 +244,7 @@ private fun InventoryRow(
 ) {
     val entry = resolved.entry
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
             containerColor = if (entry.equipped) {
                 MaterialTheme.colorScheme.secondaryContainer

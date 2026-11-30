@@ -14,6 +14,8 @@ import androidx.navigation.navArgument
 import com.reisarthurdev.fichamaker.ui.editor.EditorScreen
 import com.reisarthurdev.fichamaker.ui.editor.NEW_CHARACTER_ID
 import com.reisarthurdev.fichamaker.ui.list.CharacterListScreen
+import com.reisarthurdev.fichamaker.ui.room.MemberSheetScreen
+import com.reisarthurdev.fichamaker.ui.room.RoomScreen
 import com.reisarthurdev.fichamaker.ui.theme.FichaMakerTheme
 import com.reisarthurdev.fichamaker.ui.theme.slideIn
 import com.reisarthurdev.fichamaker.ui.theme.slideOut
@@ -47,6 +49,22 @@ private fun AppNavHost() {
             CharacterListScreen(
                 onCreate = { nav.navigate("editor/$NEW_CHARACTER_ID") },
                 onOpen = { id -> nav.navigate("editor/$id") },
+                onOpenRoom = { nav.navigate("room") { launchSingleTop = true } },
+            )
+        }
+        composable("room") {
+            RoomScreen(
+                onBack = { nav.popBackStack("list", inclusive = false) },
+                onOpenMember = { playerId -> nav.navigate("room/member/$playerId") },
+            )
+        }
+        composable(
+            route = "room/member/{playerId}",
+            arguments = listOf(navArgument("playerId") { type = NavType.StringType }),
+        ) { entry ->
+            MemberSheetScreen(
+                playerId = entry.arguments?.getString("playerId").orEmpty(),
+                onBack = { nav.popBackStack() },
             )
         }
         composable(

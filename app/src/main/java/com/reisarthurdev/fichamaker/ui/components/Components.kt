@@ -267,10 +267,24 @@ fun <T> DropdownField(
     }
 }
 
-/** Foto de perfil redonda; sem foto, mostra a inicial do nome. */
+/** Foto de perfil redonda de uma ficha deste aparelho; sem foto, mostra a inicial do nome. */
 @Composable
 fun Avatar(photoFile: String?, name: String, size: Dp, modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    AvatarImage(
+        model = photoFile?.let { File(PhotoStorage.photosDir(context), it) },
+        name = name,
+        size = size,
+        modifier = modifier,
+    )
+}
+
+/**
+ * Versão genérica: [model] pode ser um arquivo ou os bytes da foto (fichas vindas da sala).
+ * Sem foto, mostra a inicial do nome.
+ */
+@Composable
+fun AvatarImage(model: Any?, name: String, size: Dp, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .size(size)
@@ -278,9 +292,9 @@ fun Avatar(photoFile: String?, name: String, size: Dp, modifier: Modifier = Modi
             .background(MaterialTheme.colorScheme.primaryContainer),
         contentAlignment = Alignment.Center,
     ) {
-        if (photoFile != null) {
+        if (model != null) {
             AsyncImage(
-                model = File(PhotoStorage.photosDir(context), photoFile),
+                model = model,
                 contentDescription = "Foto de $name",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),

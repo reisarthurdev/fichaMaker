@@ -21,7 +21,7 @@ import java.io.File
 class CharacterRepository(
     private val dir: File,
     private val photos: PhotoStorage,
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
 ) {
     private val json = Json {
         ignoreUnknownKeys = true // fichas antigas continuam abrindo se o modelo ganhar/perder campos
@@ -52,6 +52,11 @@ class CharacterRepository(
             }
             _characters.update { list -> sorted(list.orEmpty().filterNot { it.id == character.id } + character) }
         }
+    }
+
+    /** Salva fora do ciclo de vida da tela (ex.: a tela fechou antes do salvamento automático rodar). */
+    fun saveInBackground(character: Character) {
+        scope.launch { save(character) }
     }
 
     suspend fun delete(character: Character) = withContext(Dispatchers.IO) {

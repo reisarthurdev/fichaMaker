@@ -79,6 +79,24 @@ import com.reisarthurdev.fichamaker.data.rules.CharacterStats
 import com.reisarthurdev.fichamaker.ui.components.Avatar
 import com.reisarthurdev.fichamaker.ui.components.ExpandableFab
 import com.reisarthurdev.fichamaker.ui.components.FabMenuItem
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.automirrored.filled.Login
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.graphics.Color
+import androidx.lifecycle.compose.LifecycleStartEffect
+import com.reisarthurdev.fichamaker.data.room.DiscoveredRoom
+import com.reisarthurdev.fichamaker.data.room.RoomState
+import com.reisarthurdev.fichamaker.ui.room.rememberRoomManager
+import com.reisarthurdev.fichamaker.ui.room.statusText
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -87,6 +105,7 @@ import java.io.File
 fun CharacterListScreen(
     onCreate: () -> Unit,
     onOpen: (String) -> Unit,
+    onOpenRoom: () -> Unit,
     viewModel: CharacterListViewModel = viewModel(factory = CharacterListViewModel.Factory),
 ) {
     val characters by viewModel.characters.collectAsStateWithLifecycle()
@@ -96,6 +115,20 @@ fun CharacterListScreen(
     var pendingDelete by remember { mutableStateOf<Character?>(null) }
     var pendingSave by remember { mutableStateOf<Character?>(null) }
     var fabExpanded by rememberSaveable { mutableStateOf(false) }
+    var showCreateRoom by remember { mutableStateOf(false) }
+    var joiningRoom by remember { mutableStateOf<DiscoveredRoom?>(null) }
+
+    val rooms = rememberRoomManager()
+    val session by rooms.session.collectAsStateWithLifecycle()
+    val discovered by rooms.discoveredRooms.collectAsStateWithLifecycle()
+    // A sala em que já estamos aparece como banner, não na lista de salas para entrar.
+    val joinableRooms = discovered.filterNot { it.id == session?.roomId }
+
+    // Procura salas só enquanto a tela inicial está visível.
+    LifecycleStartEffect(rooms) {
+        rooms.startDiscovery()
+        onStopOrDispose { rooms.stopDiscovery() }
+    }
     // Barra pequena: título no canto superior esquerdo; só muda de cor ao rolar a lista.
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
@@ -125,6 +158,7 @@ fun CharacterListScreen(
                 expanded = fabExpanded,
                 onExpandedChange = { fabExpanded = it },
                 items = listOf(
+                    FabMenuItem("Criar sala", Icons.Filled.Groups) { showCreateRoom = true },
                     FabMenuItem("Importar ficha", Icons.Filled.FileOpen) { importLauncher.launch(arrayOf("*/*")) },
                     FabMenuItem("Criar ficha", Icons.Filled.PersonAdd, onCreate),
                 ),
@@ -134,21 +168,29 @@ fun CharacterListScreen(
     ) { padding ->
         Box(Modifier.fillMaxSize()) {
             val list = characters
-            when {
-                list == null -> Box(Modifier.fillMaxSize().padding(padding), Alignment.Center) {
-                    CircularProgressIndicator()
+            // Sempre uma lista rolável (mesmo vazia): assim a "esticada" do Android aparece aqui também.
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = padding.calculateTopPadding() + 8.dp,
+                    bottom = padding.calculateBottomPadding() + 96.dp, // espaço para o FAB não cobrir o último card
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                session?.let { current ->
+                    item(key = "session") { SessionBanner(current, onOpenRoom) }
                 }
-                list.isEmpty() -> EmptyState(Modifier.fillMaxSize().padding(padding))
-                else -> LazyColumn(
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = padding.calculateTopPadding() + 8.dp,
-                        bottom = padding.calculateBottomPadding() + 96.dp, // espaço para o FAB não cobrir o último card
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    items(list, key = { it.id }) { character ->
+                items(joinableRooms, key = { "room-" + it.id }) { room ->
+                    RoomCard(room) { joiningRoom = room }
+                }
+                when {
+                    list == null -> item(key = "loading") {
+                        Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator() }
+                    }
+                    list.isEmpty() -> item(key = "empty") { EmptyState(Modifier.fillParentMaxHeight(0.7f).fillMaxWidth()) }
+                    else -> items(list, key = { it.id }) { character ->
                         CharacterCard(
                             character = character,
                             onClick = { onOpen(character.id) },
@@ -178,6 +220,36 @@ fun CharacterListScreen(
                 )
             }
         }
+    }
+
+    if (showCreateRoom) {
+        CreateRoomDialog(
+            initialName = rooms.lastMasterName,
+            onDismiss = { showCreateRoom = false },
+            onCreate = { name ->
+                showCreateRoom = false
+                scope.launch {
+                    rooms.host(name)
+                        .onSuccess { onOpenRoom() }
+                        .onFailure { snackbar.showSnackbar("Não foi possível criar a sala. Verifique o Wi-Fi.") }
+                }
+            },
+        )
+    }
+
+    joiningRoom?.let { room ->
+        PickCharacterDialog(
+            room = room,
+            characters = characters.orEmpty(),
+            onDismiss = { joiningRoom = null },
+            onPick = { character ->
+                joiningRoom = null
+                scope.launch {
+                    rooms.join(room, character.id)
+                    onOpenRoom()
+                }
+            },
+        )
     }
 
     pendingDelete?.let { character ->
@@ -311,4 +383,112 @@ private fun StatPill(icon: ImageVector, text: String) {
             Text(text, style = MaterialTheme.typography.labelMedium)
         }
     }
+}
+
+/** Banner da sala em que este aparelho está; toque para abrir. */
+@Composable
+private fun SessionBanner(state: RoomState, onOpen: () -> Unit) {
+    Card(
+        onClick = onOpen,
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+    ) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Groups, contentDescription = null)
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    if (state.isHost) "Sua sala está aberta" else "Você está em ${state.roomName}",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(state.statusText(), style = MaterialTheme.typography.bodySmall)
+            }
+            Text("Abrir", style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+/** Sala encontrada na rede local. */
+@Composable
+private fun RoomCard(room: DiscoveredRoom, onClick: () -> Unit) {
+    OutlinedCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Wifi, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(room.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "Na sua rede • toque para entrar",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(Icons.AutoMirrored.Filled.Login, contentDescription = "Entrar")
+        }
+    }
+}
+
+@Composable
+private fun CreateRoomDialog(initialName: String, onDismiss: () -> Unit, onCreate: (String) -> Unit) {
+    var name by remember { mutableStateOf(initialName) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Filled.Groups, contentDescription = null) },
+        title = { Text("Criar sala") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Os jogadores no mesmo Wi-Fi vão ver a sala no topo da tela inicial e entrar com uma ficha.")
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(40) },
+                    label = { Text("Seu nome (mestre)") },
+                    supportingText = { Text("A sala vai se chamar \"Sala de ${name.trim().ifBlank { "…" }}\"") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onCreate(name.trim()) }, enabled = name.isNotBlank()) { Text("Criar") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+    )
+}
+
+/** Escolha da ficha com que o jogador entra na sala. */
+@Composable
+private fun PickCharacterDialog(
+    room: DiscoveredRoom,
+    characters: List<Character>,
+    onDismiss: () -> Unit,
+    onPick: (Character) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Entrar em ${room.name}") },
+        text = {
+            if (characters.isEmpty()) {
+                Text("Crie uma ficha antes de entrar na sala.")
+            } else {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        "Escolha a ficha. O mestre e os outros jogadores vão vê-la, atualizada em tempo real.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    characters.forEach { character ->
+                        val stats = remember(character) { CharacterStats(character) }
+                        ListItem(
+                            headlineContent = { Text(character.name) },
+                            supportingContent = { Text("${stats.race.name} • ${stats.dndClass.name} ${stats.level}") },
+                            leadingContent = { Avatar(character.photoFile, character.name, 40.dp) },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier.clickable { onPick(character) },
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+    )
 }

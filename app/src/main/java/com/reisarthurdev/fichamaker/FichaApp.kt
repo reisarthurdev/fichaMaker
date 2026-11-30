@@ -1,6 +1,7 @@
 package com.reisarthurdev.fichamaker
 
 import android.app.Application
+import com.reisarthurdev.fichamaker.data.room.RoomManager
 import com.reisarthurdev.fichamaker.data.storage.CharacterRepository
 import com.reisarthurdev.fichamaker.data.storage.CharacterTransfer
 import com.reisarthurdev.fichamaker.data.storage.PhotoStorage
@@ -16,6 +17,8 @@ class FichaApp : Application() {
         private set
     lateinit var transfer: CharacterTransfer
         private set
+    lateinit var rooms: RoomManager
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -26,5 +29,6 @@ class FichaApp : Application() {
             scope = CoroutineScope(SupervisorJob()),
         )
         transfer = CharacterTransfer(photos)
+        rooms = RoomManager(this, repository, photos)
     }
 }

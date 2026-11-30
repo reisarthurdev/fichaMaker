@@ -1,0 +1,161 @@
+package com.reisarthurdev.fichamaker.data.room
+
+import android.util.Base64
+import com.reisarthurdev.fichamaker.data.model.Character
+import com.reisarthurdev.fichamaker.data.storage.PhotoStorage
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.net.InetSocketAddress
+import java.net.Socket
+
+/**
+ * Lado do jogador: conecta na sala, manda a ficha escolhida e cada alteração dela,
+ * e recebe as fichas de todos. Se a conexão cair (Wi-Fi oscilou, app foi pro fundo),
+ * tenta de novo a cada 2 s até a pessoa sair ou o mestre fechar a sala.
+ */
+@OptIn(FlowPreview::class)
+internal class RoomGuest(
+    private val room: DiscoveredRoom,
+    private val playerId: String,
+    /** A ficha com que o jogador entrou, sempre na versão mais recente salva. */
+    private val character: Flow<Character?>,
+    private val photos: PhotoStorage,
+    parentScope: CoroutineScope,
+) {
+    private val scope = CoroutineScope(parentScope.coroutineContext + SupervisorJob() + Dispatchers.IO)
+
+    data class State(
+        val status: RoomStatus,
+        val roomName: String,
+        val members: Map<String, RoomMember>,
+    )
+
+    private val _state = MutableStateFlow(State(RoomStatus.CONNECTING, room.name, emptyMap()))
+    val state: StateFlow<State> = _state.asStateFlow()
+
+    @Volatile private var connection: Connection? = null
+    @Volatile private var closed = false
+
+    fun start() {
+        scope.launch {
+            while (isActive && !closed) {
+                try {
+                    connectOnce()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Falhou ou caiu: tenta de novo abaixo.
+                }
+                if (closed) break
+                _state.update { it.copy(status = RoomStatus.RECONNECTING) }
+                delay(2_000)
+            }
+        }
+    }
+
+    private suspend fun connectOnce() = coroutineScope {
+        val socket = Socket()
+        socket.connect(InetSocketAddress(room.host, room.port), 5_000)
+        socket.tcpNoDelay = true
+        socket.soTimeout = 30_000
+        val conn = Connection(socket)
+        connection = conn
+        try {
+            val first = character.filterNotNull().first()
+            var sentPhoto = first.photoFile
+            conn.send(RoomMessage.Join(playerId, first.forRoom(), encodePhoto(first.photoFile)))
+
+            // Envia cada versão salva da ficha (o editor salva sozinho ~0,4 s após a edição).
+            val sender = launch {
+                character.filterNotNull().debounce(250).collect { c ->
+                    if (c.photoFile != sentPhoto) {
+                        sentPhoto = c.photoFile
+                        conn.send(RoomMessage.Photo(encodePhoto(c.photoFile)))
+                    }
+                    conn.send(RoomMessage.Update(c.forRoom()))
+                }
+            }
+            val pinger = launch {
+                while (isActive) {
+                    delay(5_000)
+                    conn.send(RoomMessage.Ping)
+                }
+            }
+            try {
+                while (true) {
+                    val message = withContext(Dispatchers.IO) { conn.read() } ?: break
+                    if (!handle(message)) break
+                }
+            } finally {
+                sender.cancel()
+                pinger.cancel()
+            }
+        } finally {
+            conn.close()
+            connection = null
+        }
+    }
+
+    /** Aplica uma mensagem do mestre. Devolve false quando a sala acabou. */
+    private fun handle(message: RoomMessage): Boolean {
+        when (message) {
+            is RoomMessage.Snapshot -> _state.value = State(
+                status = RoomStatus.CONNECTED,
+                roomName = message.roomName,
+                members = message.members.associate { m ->
+                    m.playerId to RoomMember(m.playerId, m.character, decodePhoto(m.photo), m.online)
+                },
+            )
+            is RoomMessage.MemberChanged -> _state.update { s ->
+                val m = message.member
+                val keepPhoto = s.members[m.playerId]?.photo
+                s.copy(members = s.members + (m.playerId to RoomMember(m.playerId, m.character, keepPhoto, m.online)))
+            }
+            is RoomMessage.MemberPhoto -> _state.update { s ->
+                val existing = s.members[message.playerId] ?: return@update s
+                val updated = RoomMember(existing.playerId, existing.character, decodePhoto(message.photo), existing.online)
+                s.copy(members = s.members + (message.playerId to updated))
+            }
+            is RoomMessage.Removed -> _state.update { it.copy(members = it.members - message.playerId) }
+            RoomMessage.Closed -> {
+                closed = true
+                _state.update { it.copy(status = RoomStatus.CLOSED) }
+                return false
+            }
+            else -> Unit
+        }
+        return true
+    }
+
+    /** O nome do arquivo de foto só existe neste aparelho; a foto vai separada, em Base64. */
+    private fun Character.forRoom() = copy(photoFile = null)
+
+    private fun encodePhoto(fileName: String?): String? =
+        fileName?.let(photos::fileFor)?.takeIf { it.exists() }?.readBytes()?.let { Base64.encodeToString(it, Base64.NO_WRAP) }
+
+    /** Sai da sala avisando o mestre (se ainda houver conexão). */
+    suspend fun leave() {
+        closed = true
+        withTimeoutOrNull(1_000) { runCatching { connection?.send(RoomMessage.Leave) } }
+        connection?.close()
+        scope.cancel()
+    }
+}

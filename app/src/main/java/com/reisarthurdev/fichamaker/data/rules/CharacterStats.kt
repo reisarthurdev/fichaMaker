@@ -148,6 +148,16 @@ class CharacterStats(val character: Character) {
         entry.item?.let { it.armor?.type == ArmorType.SHIELD && canEquip(it) } == true
     }
 
+    /**
+     * Itens do kit inicial da classe que ainda faltam no inventário, com a quantidade que falta.
+     * Vazio = kit completo (o botão "Equip. inicial" fica desativado).
+     */
+    val missingStartingEquipment: List<Pair<Item, Int>> = dndClass.startingEquipment.mapNotNull { (itemId, quantity) ->
+        val item = ItemCatalog.get(itemId) ?: return@mapNotNull null
+        val have = character.inventory.filter { it.itemId == itemId }.sumOf { it.quantity }
+        (item to quantity - have).takeIf { it.second > 0 }
+    }
+
     // ---------- Combate ----------
 
     val armorClass: Int = run {

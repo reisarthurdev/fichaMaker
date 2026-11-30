@@ -1,0 +1,147 @@
+package com.reisarthurdev.fichamaker.data.room
+
+import android.content.Context
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
+import android.net.wifi.WifiManager
+import com.reisarthurdev.fichamaker.data.model.newId
+import com.reisarthurdev.fichamaker.data.storage.CharacterRepository
+import com.reisarthurdev.fichamaker.data.storage.PhotoStorage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+/**
+ * Ponto único da funcionalidade de salas: descobrir salas, criar a sua (mestre) ou entrar
+ * numa (jogador). Vive no Application, então a sala continua ativa ao navegar entre telas.
+ * Um aparelho participa de no máximo uma sala por vez.
+ */
+class RoomManager(
+    context: Context,
+    private val repository: CharacterRepository,
+    private val photos: PhotoStorage,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val nsd = context.getSystemService(NsdManager::class.java)
+    private val prefs = context.getSharedPreferences("rooms", Context.MODE_PRIVATE)
+    private val discovery = RoomDiscovery(nsd, context.applicationContext.getSystemService(WifiManager::class.java))
+    private val lock = Mutex()
+
+    /** Id fixo deste aparelho: se a conexão cair e voltar, o mestre reconhece o mesmo jogador. */
+    private val deviceId: String = prefs.getString(KEY_DEVICE_ID, null)
+        ?: newId().also { prefs.edit().putString(KEY_DEVICE_ID, it).apply() }
+
+    /** Último nome usado como mestre, para já vir preenchido. */
+    var lastMasterName: String
+        get() = prefs.getString(KEY_MASTER_NAME, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_MASTER_NAME, value).apply()
+
+    val discoveredRooms: StateFlow<List<DiscoveredRoom>> = discovery.rooms
+
+    private val _session = MutableStateFlow<RoomState?>(null)
+    val session: StateFlow<RoomState?> = _session.asStateFlow()
+
+    private var host: RoomHost? = null
+    private var registration: NsdManager.RegistrationListener? = null
+    private var guest: RoomGuest? = null
+    private var sessionJob: Job? = null
+
+    fun startDiscovery() = discovery.start()
+
+    fun stopDiscovery() = discovery.stop()
+
+    /** Cria a sala "Sala de [nome]" e anuncia na rede. */
+    suspend fun host(masterName: String): Result<Unit> = lock.withLock {
+        leaveLocked()
+        runCatching {
+            val roomId = newId()
+            val roomName = "Sala de ${masterName.trim()}"
+            val newHost = withContext(Dispatchers.IO) { RoomHost(roomName, scope) }
+            newHost.start()
+            host = newHost
+            lastMasterName = masterName.trim()
+
+            val info = NsdServiceInfo().apply {
+                serviceName = roomName.take(60) // limite do nome no mDNS
+                serviceType = SERVICE_TYPE
+                port = newHost.port
+                setAttribute("id", roomId)
+                setAttribute("name", roomName.take(200))
+            }
+            val listener = object : NsdManager.RegistrationListener {
+                override fun onServiceRegistered(info: NsdServiceInfo) = Unit
+                override fun onRegistrationFailed(info: NsdServiceInfo, errorCode: Int) = Unit
+                override fun onServiceUnregistered(info: NsdServiceInfo) = Unit
+                override fun onUnregistrationFailed(info: NsdServiceInfo, errorCode: Int) = Unit
+            }
+            nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener)
+            registration = listener
+
+            sessionJob = scope.launch {
+                newHost.members.collect { members ->
+                    _session.value = RoomState(
+                        roomId = roomId,
+                        roomName = roomName,
+                        isHost = true,
+                        status = RoomStatus.CONNECTED,
+                        members = members,
+                        ownPlayerId = null,
+                    )
+                }
+            }
+        }
+    }
+
+    /** Entra numa sala com uma das fichas deste aparelho. */
+    suspend fun join(room: DiscoveredRoom, characterId: String) = lock.withLock {
+        leaveLocked()
+        val characterFlow = repository.characters
+            .map { list -> list?.firstOrNull { it.id == characterId } }
+            .distinctUntilChanged()
+        val newGuest = RoomGuest(room, deviceId, characterFlow, photos, scope)
+        guest = newGuest
+        newGuest.start()
+        sessionJob = scope.launch {
+            newGuest.state.collect { s ->
+                _session.value = RoomState(
+                    roomId = room.id,
+                    roomName = s.roomName,
+                    isHost = false,
+                    status = s.status,
+                    members = s.members.values.toList(),
+                    ownPlayerId = deviceId,
+                )
+            }
+        }
+    }
+
+    /** Sai da sala (jogador) ou fecha a sala (mestre). */
+    suspend fun leave() = lock.withLock { leaveLocked() }
+
+    private suspend fun leaveLocked() {
+        sessionJob?.cancel()
+        sessionJob = null
+        registration?.let { runCatching { nsd.unregisterService(it) } }
+        registration = null
+        host?.close()
+        host = null
+        guest?.leave()
+        guest = null
+        _session.value = null
+    }
+
+    private companion object {
+        const val KEY_DEVICE_ID = "device_id"
+        const val KEY_MASTER_NAME = "master_name"
+    }
+}
