@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -49,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.reisarthurdev.fichamaker.data.rules.CharacterStats
+import com.reisarthurdev.fichamaker.ui.theme.slideByIndex
 import kotlinx.coroutines.launch
 
 private enum class EditorTab(val label: String, val icon: ImageVector) {
@@ -143,30 +145,37 @@ fun EditorScreen(
             .consumeWindowInsets(padding)
             .imePadding()
         val onUpdate = viewModel::update
-        when (EditorTab.entries[tab]) {
-            EditorTab.BASICS -> BasicsTab(
-                character = character,
-                stats = stats,
-                onUpdate = onUpdate,
-                nameError = nameError,
-                onPickPhoto = {
-                    pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                },
-                onRemovePhoto = viewModel::removePhoto,
-                modifier = modifier,
-            )
-            EditorTab.ABILITIES -> AbilitiesTab(character, stats, onUpdate, modifier)
-            EditorTab.COMBAT -> CombatTab(character, stats, onUpdate, onLongRest = viewModel::longRest, modifier = modifier)
-            EditorTab.INVENTORY -> InventoryTab(
-                character = character,
-                stats = stats,
-                onUpdate = onUpdate,
-                onAddItem = { viewModel.addItem(it) },
-                onAddStartingEquipment = viewModel::addStartingEquipment,
-                modifier = modifier,
-            )
-            EditorTab.SPELLS -> SpellsTab(character, stats, onUpdate, modifier)
-            EditorTab.STORY -> StoryTab(character, onUpdate, modifier)
+        // Troca de aba desliza na direção da aba escolhida (direita → esquerda ao avançar).
+        AnimatedContent(
+            targetState = tab,
+            transitionSpec = { slideByIndex() },
+            label = "editorTab",
+        ) { shownTab ->
+            when (EditorTab.entries[shownTab]) {
+                EditorTab.BASICS -> BasicsTab(
+                    character = character,
+                    stats = stats,
+                    onUpdate = onUpdate,
+                    nameError = nameError,
+                    onPickPhoto = {
+                        pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    },
+                    onRemovePhoto = viewModel::removePhoto,
+                    modifier = modifier,
+                )
+                EditorTab.ABILITIES -> AbilitiesTab(character, stats, onUpdate, modifier)
+                EditorTab.COMBAT -> CombatTab(character, stats, onUpdate, onLongRest = viewModel::longRest, modifier = modifier)
+                EditorTab.INVENTORY -> InventoryTab(
+                    character = character,
+                    stats = stats,
+                    onUpdate = onUpdate,
+                    onAddItem = { viewModel.addItem(it) },
+                    onAddStartingEquipment = viewModel::addStartingEquipment,
+                    modifier = modifier,
+                )
+                EditorTab.SPELLS -> SpellsTab(character, stats, onUpdate, modifier)
+                EditorTab.STORY -> StoryTab(character, onUpdate, modifier)
+            }
         }
     }
 
