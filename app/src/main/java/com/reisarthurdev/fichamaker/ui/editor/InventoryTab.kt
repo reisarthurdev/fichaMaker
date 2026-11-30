@@ -1,0 +1,360 @@
+package com.reisarthurdev.fichamaker.ui.editor
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.reisarthurdev.fichamaker.data.model.Character
+import com.reisarthurdev.fichamaker.data.model.Coins
+import com.reisarthurdev.fichamaker.data.model.InventoryEntry
+import com.reisarthurdev.fichamaker.data.rules.CharacterStats
+import com.reisarthurdev.fichamaker.data.rules.Item
+import com.reisarthurdev.fichamaker.data.rules.ItemCatalog
+import com.reisarthurdev.fichamaker.data.rules.ItemCategory
+import com.reisarthurdev.fichamaker.data.rules.ResolvedEntry
+import com.reisarthurdev.fichamaker.data.rules.formatKg
+import com.reisarthurdev.fichamaker.ui.components.IntField
+import com.reisarthurdev.fichamaker.ui.components.SectionCard
+import com.reisarthurdev.fichamaker.ui.components.Stepper
+import com.reisarthurdev.fichamaker.ui.components.TabColumn
+import com.reisarthurdev.fichamaker.ui.components.TextAreaField
+import kotlinx.coroutines.launch
+
+@Composable
+fun InventoryTab(
+    character: Character,
+    stats: CharacterStats,
+    onUpdate: (CharacterUpdate) -> Unit,
+    onAddItem: (String) -> Unit,
+    onAddStartingEquipment: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var showCatalog by remember { mutableStateOf(false) }
+    var showCustomDialog by remember { mutableStateOf(false) }
+    var editingCustom by remember { mutableStateOf<InventoryEntry?>(null) }
+
+    fun updateEntry(id: String, transform: (InventoryEntry) -> InventoryEntry) = onUpdate { c ->
+        c.copy(inventory = c.inventory.map { if (it.id == id) transform(it) else it })
+    }
+
+    TabColumn(modifier) {
+        SectionCard("Moedas") {
+            CoinsRow(character.coins) { coins -> onUpdate { it.copy(coins = coins) } }
+        }
+
+        SectionCard("Carga") {
+            val ratio = (stats.carriedKg / stats.capacityKg).toFloat()
+            Text(
+                "${formatKg(stats.carriedKg)} de ${formatKg(stats.capacityKg)}",
+                style = MaterialTheme.typography.titleMedium,
+                color = if (ratio > 1f) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            )
+            LinearProgressIndicator(progress = { ratio.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(8.dp))
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { showCatalog = true }, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text("Adicionar item", Modifier.padding(start = 8.dp))
+            }
+            OutlinedButton(onClick = onAddStartingEquipment, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Filled.Inventory2, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text("Equip. inicial", Modifier.padding(start = 8.dp))
+            }
+        }
+
+        if (stats.inventory.isEmpty()) {
+            Text(
+                "Inventário vazio. Use \"Equip. inicial\" para pegar o kit padrão de ${stats.dndClass.name}.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        // Equipados primeiro, depois por categoria e nome.
+        stats.inventory
+            .sortedWith(compareBy({ !it.entry.equipped }, { it.item?.category?.ordinal ?: Int.MAX_VALUE }, { it.name }))
+            .forEach { resolved ->
+                InventoryRow(
+                    resolved = resolved,
+                    onQuantityChange = { q -> updateEntry(resolved.entry.id) { it.copy(quantity = q) } },
+                    onToggleEquip = { updateEntry(resolved.entry.id) { it.copy(equipped = !it.equipped) } },
+                    onEdit = if (resolved.item == null) ({ editingCustom = resolved.entry }) else null,
+                    onDelete = { onUpdate { c -> c.copy(inventory = c.inventory.filterNot { it.id == resolved.entry.id }) } },
+                )
+            }
+
+        SectionCard("Proficiências e idiomas") {
+            Text(
+                "Armaduras: ${stats.dndClass.armorText}\nArmas: ${stats.dndClass.weaponText}\n" +
+                    "Ferramentas: ${stats.dndClass.toolText}\nIdiomas: ${stats.race.languages}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TextAreaField(
+                value = character.proficienciesText,
+                onValueChange = { v -> onUpdate { it.copy(proficienciesText = v) } },
+                label = "Outras proficiências e idiomas",
+            )
+        }
+    }
+
+    if (showCatalog) {
+        ItemCatalogDialog(
+            onAdd = { item -> onAddItem(item.id) },
+            onCustom = { showCustomDialog = true },
+            onDismiss = { showCatalog = false },
+        )
+    }
+    if (showCustomDialog || editingCustom != null) {
+        CustomItemDialog(
+            initial = editingCustom,
+            onConfirm = { entry ->
+                onUpdate { c ->
+                    val exists = c.inventory.any { it.id == entry.id }
+                    c.copy(inventory = if (exists) c.inventory.map { if (it.id == entry.id) entry else it } else c.inventory + entry)
+                }
+                showCustomDialog = false
+                editingCustom = null
+            },
+            onDismiss = {
+                showCustomDialog = false
+                editingCustom = null
+            },
+        )
+    }
+}
+
+@Composable
+private fun CoinsRow(coins: Coins, onChange: (Coins) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        IntField(coins.cp, { onChange(coins.copy(cp = it)) }, "PC", Modifier.weight(1f))
+        IntField(coins.sp, { onChange(coins.copy(sp = it)) }, "PP", Modifier.weight(1f))
+        IntField(coins.ep, { onChange(coins.copy(ep = it)) }, "PE", Modifier.weight(1f))
+        IntField(coins.gp, { onChange(coins.copy(gp = it)) }, "PO", Modifier.weight(1f))
+        IntField(coins.pp, { onChange(coins.copy(pp = it)) }, "PL", Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun InventoryRow(
+    resolved: ResolvedEntry,
+    onQuantityChange: (Int) -> Unit,
+    onToggleEquip: () -> Unit,
+    onEdit: (() -> Unit)?,
+    onDelete: () -> Unit,
+) {
+    val entry = resolved.entry
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = if (entry.equipped) {
+                MaterialTheme.colorScheme.secondaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            },
+        ),
+    ) {
+        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 8.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f)) {
+                    Text(resolved.name, style = MaterialTheme.typography.titleSmall)
+                    if (resolved.details.isNotBlank()) {
+                        Text(
+                            resolved.details,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (onEdit != null) {
+                    IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, contentDescription = "Editar item") }
+                }
+                IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, contentDescription = "Remover item") }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (resolved.item?.equippable == true) {
+                    FilterChip(
+                        selected = entry.equipped,
+                        onClick = onToggleEquip,
+                        label = { Text(if (entry.equipped) "Equipado" else "Equipar") },
+                        leadingIcon = if (entry.equipped) ({ Icon(Icons.Filled.Check, null, Modifier.size(18.dp)) }) else null,
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                Stepper(entry.quantity, onQuantityChange, 1..9_999)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ItemCatalogDialog(onAdd: (Item) -> Unit, onCustom: () -> Unit, onDismiss: () -> Unit) {
+    var query by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf<ItemCategory?>(null) }
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val results = remember(query, category) {
+        val q = query.trim()
+        ItemCatalog.all.filter { item ->
+            (category == null || item.category == category) && (q.isEmpty() || item.name.contains(q, ignoreCase = true))
+        }
+    }
+
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            topBar = {
+                TopAppBar(
+                    title = { Text("Catálogo de itens") },
+                    navigationIcon = {
+                        IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, contentDescription = "Fechar") }
+                    },
+                    actions = {
+                        TextButton(onClick = {
+                            onDismiss()
+                            onCustom()
+                        }) { Text("Personalizado") }
+                    },
+                )
+            },
+            snackbarHost = { SnackbarHost(snackbar) },
+        ) { padding ->
+            Column(Modifier.padding(padding)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Buscar (ex.: espada, corda, poção)") },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                )
+                Row(
+                    Modifier
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilterChip(selected = category == null, onClick = { category = null }, label = { Text("Todos") })
+                    ItemCategory.entries.forEach { cat ->
+                        FilterChip(selected = category == cat, onClick = { category = cat }, label = { Text(cat.label) })
+                    }
+                }
+                HorizontalDivider()
+                LazyColumn(Modifier.weight(1f)) {
+                    items(results, key = { it.id }) { item ->
+                        ListItem(
+                            headlineContent = { Text(item.name) },
+                            supportingContent = { Text(item.summary()) },
+                            trailingContent = { Text(item.cost, style = MaterialTheme.typography.labelLarge) },
+                            overlineContent = { Text(item.category.label) },
+                            modifier = Modifier.clickable {
+                                onAdd(item)
+                                scope.launch {
+                                    snackbar.currentSnackbarData?.dismiss()
+                                    snackbar.showSnackbar("${item.name} adicionado", duration = SnackbarDuration.Short)
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CustomItemDialog(initial: InventoryEntry?, onConfirm: (InventoryEntry) -> Unit, onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf(initial?.customName.orEmpty()) }
+    var weight by remember { mutableStateOf(initial?.customWeightKg?.takeIf { it > 0 }?.toString()?.replace('.', ',').orEmpty()) }
+    var description by remember { mutableStateOf(initial?.customDescription.orEmpty()) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (initial == null) "Item personalizado" else "Editar item") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Nome") }, singleLine = true)
+                OutlinedTextField(
+                    value = weight,
+                    onValueChange = { weight = it.filter { ch -> ch.isDigit() || ch == ',' || ch == '.' } },
+                    label = { Text("Peso (kg)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                )
+                OutlinedTextField(description, { description = it }, label = { Text("Descrição / efeito") }, minLines = 2)
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = name.isNotBlank(),
+                onClick = {
+                    val base = initial ?: InventoryEntry()
+                    onConfirm(
+                        base.copy(
+                            customName = name.trim(),
+                            customWeightKg = weight.replace(',', '.').toDoubleOrNull() ?: 0.0,
+                            customDescription = description.trim(),
+                        ),
+                    )
+                },
+            ) { Text(if (initial == null) "Adicionar" else "Salvar") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+    )
+}

@@ -1,0 +1,264 @@
+package com.reisarthurdev.fichamaker.ui.editor
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.Casino
+import androidx.compose.material.icons.filled.Circle
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.Circle
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.reisarthurdev.fichamaker.data.model.Ability
+import com.reisarthurdev.fichamaker.data.model.Character
+import com.reisarthurdev.fichamaker.data.model.Skill
+import com.reisarthurdev.fichamaker.data.rules.CharacterStats
+import com.reisarthurdev.fichamaker.data.rules.Rules
+import com.reisarthurdev.fichamaker.ui.components.SectionCard
+import com.reisarthurdev.fichamaker.ui.components.TabColumn
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AbilitiesTab(
+    character: Character,
+    stats: CharacterStats,
+    onUpdate: (CharacterUpdate) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cls = stats.dndClass
+    TabColumn(modifier) {
+        SectionCard("Gerar atributos") {
+            Text(
+                "Valores base, sem bônus racial (a raça é somada sozinha). " +
+                    "Prioridade de ${cls.name}: ${cls.abilityPriority.joinToString(" > ") { it.short }}.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(onClick = {
+                    onUpdate { it.copy(baseScores = Rules.distributeByPriority(Rules.standardArray, cls.abilityPriority)) }
+                }) {
+                    Icon(Icons.Filled.AutoFixHigh, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text("Array padrão", Modifier.padding(start = 8.dp))
+                }
+                OutlinedButton(onClick = {
+                    val rolls = List(6) { Rules.roll4d6DropLowest() }
+                    onUpdate { it.copy(baseScores = Rules.distributeByPriority(rolls, cls.abilityPriority)) }
+                }) {
+                    Icon(Icons.Filled.Casino, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text("Rolar 4d6", Modifier.padding(start = 8.dp))
+                }
+                OutlinedButton(onClick = { onUpdate { it.copy(baseScores = Ability.entries.associateWith { 8 }) } }) {
+                    Text("Compra de pontos (8)")
+                }
+            }
+            val pointBuy = Rules.pointBuyTotal(Ability.entries.map { character.baseScores[it] ?: 10 })
+            if (pointBuy != null) {
+                Text(
+                    "Compra de pontos: $pointBuy/${Rules.POINT_BUY_BUDGET}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (pointBuy > Rules.POINT_BUY_BUDGET) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+
+        Ability.entries.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                pair.forEach { ability ->
+                    AbilityCard(
+                        ability = ability,
+                        base = character.baseScores[ability] ?: 10,
+                        racialBonus = stats.racialBonus(ability),
+                        total = stats.scores.getValue(ability),
+                        modifier = Modifier.weight(1f),
+                        onBaseChange = { v ->
+                            onUpdate { it.copy(baseScores = it.baseScores + (ability to v)) }
+                        },
+                    )
+                }
+            }
+        }
+
+        SectionCard("Testes de resistência") {
+            Ability.entries.forEach { ability ->
+                val proficient = ability in cls.savingThrows
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        if (proficient) Icons.Filled.Circle else Icons.Outlined.Circle,
+                        contentDescription = if (proficient) "Proficiente" else null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(ability.label, Modifier.weight(1f).padding(start = 12.dp))
+                    Text(Rules.formatModifier(stats.savingThrow(ability)), style = MaterialTheme.typography.titleMedium)
+                }
+            }
+        }
+
+        SectionCard("Perícias") {
+            val options = cls.skillOptions
+            Text(
+                if (options.isEmpty()) {
+                    "${cls.name} escolhe ${cls.skillChoices} perícias quaisquer (${stats.classSkillsChosen}/${cls.skillChoices})."
+                } else {
+                    "${cls.name} escolhe ${cls.skillChoices} entre as marcadas com \"classe\" (${stats.classSkillsChosen}/${cls.skillChoices})."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                "☆ = especialização (dobra a proficiência; ladino e bardo).",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Skill.entries.forEach { skill ->
+                SkillRow(
+                    skill = skill,
+                    stats = stats,
+                    isClassOption = options.isEmpty() || skill in options,
+                    onToggleProficiency = { checked ->
+                        onUpdate { c ->
+                            c.copy(
+                                skillProficiencies = if (checked) c.skillProficiencies + skill else c.skillProficiencies - skill,
+                                skillExpertise = if (checked) c.skillExpertise else c.skillExpertise - skill,
+                            )
+                        }
+                    },
+                    onToggleExpertise = { checked ->
+                        onUpdate { c ->
+                            c.copy(skillExpertise = if (checked) c.skillExpertise + skill else c.skillExpertise - skill)
+                        }
+                    },
+                )
+            }
+            Text(
+                "Percepção passiva: ${stats.passivePerception}",
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AbilityCard(
+    ability: Ability,
+    base: Int,
+    racialBonus: Int,
+    total: Int,
+    onBaseChange: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(ability.label, style = MaterialTheme.typography.labelLarge)
+            Text("$total", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+            Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(50)) {
+                Text(
+                    Rules.formatModifier(Rules.modifier(total)),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp),
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { onBaseChange((base - 1).coerceAtLeast(1)) }) {
+                    Icon(Icons.Filled.Remove, contentDescription = "Diminuir ${ability.label}")
+                }
+                Text(
+                    "base $base",
+                    style = MaterialTheme.typography.bodySmall,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.width(52.dp),
+                )
+                IconButton(onClick = { onBaseChange((base + 1).coerceAtMost(20)) }) {
+                    Icon(Icons.Filled.Add, contentDescription = "Aumentar ${ability.label}")
+                }
+            }
+            Text(
+                if (racialBonus != 0) "${Rules.formatModifier(racialBonus)} racial" else " ",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SkillRow(
+    skill: Skill,
+    stats: CharacterStats,
+    isClassOption: Boolean,
+    onToggleProficiency: (Boolean) -> Unit,
+    onToggleExpertise: (Boolean) -> Unit,
+) {
+    val granted = stats.grantedSkills[skill]
+    val proficient = stats.isProficient(skill)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(
+            checked = proficient,
+            onCheckedChange = onToggleProficiency,
+            enabled = granted == null,
+        )
+        Column(Modifier.weight(1f)) {
+            Text(skill.label, style = MaterialTheme.typography.bodyLarge)
+            val tags = listOfNotNull(skill.ability.short, granted, "classe".takeIf { isClassOption && granted == null })
+            Text(
+                tags.joinToString(" • "),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        IconToggleButton(
+            checked = stats.hasExpertise(skill),
+            onCheckedChange = onToggleExpertise,
+            enabled = proficient,
+        ) {
+            Icon(
+                if (stats.hasExpertise(skill)) Icons.Filled.Star else Icons.Outlined.StarOutline,
+                contentDescription = "Especialização",
+            )
+        }
+        Text(
+            Rules.formatModifier(stats.skillBonus(skill)),
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.End,
+            modifier = Modifier.width(40.dp),
+        )
+    }
+}

@@ -1,0 +1,264 @@
+package com.reisarthurdev.fichamaker.data.rules
+
+import com.reisarthurdev.fichamaker.data.model.Ability
+import com.reisarthurdev.fichamaker.data.model.Character
+import com.reisarthurdev.fichamaker.data.model.InventoryEntry
+import com.reisarthurdev.fichamaker.data.model.Skill
+
+data class Attack(val name: String, val bonus: Int, val damage: String, val details: String)
+
+data class SpellcastingInfo(
+    val ability: Ability,
+    val saveDc: Int,
+    val attackBonus: Int,
+    /** Quantas magias pode preparar por dia, se a classe prepara magias. */
+    val preparedLimit: Int?,
+)
+
+/** Item do inventário já resolvido contra o catálogo (item == null para itens personalizados). */
+data class ResolvedEntry(val entry: InventoryEntry, val item: Item?) {
+    val name: String get() = item?.name ?: entry.customName.ifBlank { "Item sem nome" }
+    val unitWeightKg: Double get() = item?.weightKg ?: entry.customWeightKg
+    val details: String get() = item?.summary() ?: buildList {
+        if (entry.customDescription.isNotBlank()) add(entry.customDescription)
+        if (entry.customWeightKg > 0) add(formatKg(entry.customWeightKg))
+    }.joinToString(" • ")
+}
+
+/**
+ * Tudo que a ficha mostra mas não precisa ser salvo: é recalculado a partir do [Character].
+ * Instanciar é barato; a UI faz `remember(character) { CharacterStats(character) }`.
+ */
+class CharacterStats(val character: Character) {
+    val dndClass: DndClass = DndClasses.get(character.classId)
+    val race: Race = Races.get(character.raceId)
+    val background: Background = Backgrounds.get(character.backgroundId)
+    val level: Int = character.level.coerceIn(1, Rules.MAX_LEVEL)
+    val proficiency: Int = Rules.proficiencyBonus(level)
+
+    // ---------- Atributos ----------
+
+    fun racialBonus(ability: Ability): Int =
+        (race.bonuses[ability] ?: 0) + if (ability in character.flexibleBonuses) 1 else 0
+
+    val scores: Map<Ability, Int> = Ability.entries.associateWith {
+        ((character.baseScores[it] ?: 10) + racialBonus(it)).coerceIn(1, 30)
+    }
+
+    fun mod(ability: Ability): Int = Rules.modifier(scores.getValue(ability))
+
+    fun savingThrow(ability: Ability): Int =
+        mod(ability) + if (ability in dndClass.savingThrows) proficiency else 0
+
+    // ---------- Perícias ----------
+
+    /** Perícias concedidas automaticamente (não dá pra desmarcar), com a origem. */
+    val grantedSkills: Map<Skill, String> =
+        background.skills.associateWith { "antecedente" } + race.skills.associateWith { "raça" }
+
+    fun isProficient(skill: Skill): Boolean = skill in character.skillProficiencies || skill in grantedSkills
+
+    fun hasExpertise(skill: Skill): Boolean = isProficient(skill) && skill in character.skillExpertise
+
+    fun skillBonus(skill: Skill): Int = mod(skill.ability) + when {
+        hasExpertise(skill) -> proficiency * 2
+        isProficient(skill) -> proficiency
+        else -> 0
+    }
+
+    /** Quantas das perícias escolhidas contam para a cota da classe. */
+    val classSkillsChosen: Int = character.skillProficiencies
+        .count { (dndClass.skillOptions.isEmpty() || it in dndClass.skillOptions) && it !in grantedSkills }
+
+    val passivePerception: Int = 10 + skillBonus(Skill.PERCEPTION)
+
+    // ---------- Inventário ----------
+
+    val inventory: List<ResolvedEntry> = character.inventory.map { ResolvedEntry(it, ItemCatalog.get(it.itemId)) }
+
+    val carriedKg: Double = inventory.sumOf { it.unitWeightKg * it.entry.quantity }
+
+    /** Capacidade de carga: FOR × 7,5 kg. */
+    val capacityKg: Double = scores.getValue(Ability.STR) * 7.5
+
+    private val equipped = inventory.filter { it.entry.equipped && it.item != null }
+
+    val equippedArmor: Item? = equipped.mapNotNull { it.item }
+        .filter { it.armor != null && it.armor.type != ArmorType.SHIELD }
+        .maxByOrNull { it.armor!!.baseAc }
+
+    val hasShield: Boolean = equipped.any { it.item?.armor?.type == ArmorType.SHIELD }
+
+    // ---------- Combate ----------
+
+    val armorClass: Int = run {
+        val dex = mod(Ability.DEX)
+        val armor = equippedArmor?.armor
+        val base = when {
+            armor != null -> when (armor.type) {
+                ArmorType.LIGHT -> armor.baseAc + dex
+                ArmorType.MEDIUM -> armor.baseAc + minOf(dex, 2)
+                else -> armor.baseAc
+            }
+            dndClass.unarmoredAbility != null && (dndClass.unarmoredAllowsShield || !hasShield) ->
+                10 + dex + mod(dndClass.unarmoredAbility)
+            else -> 10 + dex
+        }
+        base + (if (hasShield) 2 else 0) + character.acBonus
+    }
+
+    val armorDescription: String = buildList {
+        add(equippedArmor?.name ?: if (dndClass.unarmoredAbility != null) "Defesa sem Armadura" else "Sem armadura")
+        if (hasShield) add("escudo")
+        if (character.acBonus != 0) add("bônus ${Rules.formatModifier(character.acBonus)}")
+    }.joinToString(" + ")
+
+    val initiative: Int = mod(Ability.DEX)
+
+    val speedMeters: Double = race.speedMeters
+
+    val hitDie: Int = dndClass.hitDie
+
+    /** PV máximo pela média: dado cheio no 1º nível, (dado/2 + 1) nos demais, + CON (+ bônus racial) por nível. */
+    val averageMaxHp: Int = run {
+        val perLevelBonus = mod(Ability.CON) + race.hpPerLevel
+        val first = hitDie + perLevelBonus
+        val others = (level - 1) * (hitDie / 2 + 1 + perLevelBonus)
+        maxOf(1, first + others)
+    }
+
+    val maxHp: Int = if (character.autoMaxHp) averageMaxHp else maxOf(1, character.maxHp)
+
+    val currentHp: Int = (character.currentHp ?: maxHp).coerceIn(0, maxHp)
+
+    val attacks: List<Attack> = equipped.mapNotNull { resolved ->
+        val item = resolved.item ?: return@mapNotNull null
+        val weapon = item.weapon ?: return@mapNotNull null
+        val str = mod(Ability.STR)
+        val dex = mod(Ability.DEX)
+        val abilityMod = when {
+            WeaponProperty.FINESSE in weapon.properties -> maxOf(str, dex)
+            weapon.ranged -> dex
+            else -> str
+        }
+        val proficient = dndClass.weapons.covers(item)
+        val damage = if (weapon.damage.isBlank()) {
+            "Especial"
+        } else {
+            val versatile = weapon.versatileDamage?.let { " (${it}${Rules.formatModifier(abilityMod)} duas mãos)" }.orEmpty()
+            "${weapon.damage}${Rules.formatModifier(abilityMod)} ${weapon.damageType.label}$versatile"
+        }
+        Attack(
+            name = item.name,
+            bonus = abilityMod + if (proficient) proficiency else 0,
+            damage = damage,
+            details = listOfNotNull(
+                weapon.range?.let { "Alcance $it" },
+                if (proficient) null else "sem proficiência",
+            ).joinToString(" • "),
+        )
+    }
+
+    // ---------- Magia ----------
+
+    val spellcasting: SpellcastingInfo? = dndClass.spellAbility?.let { ability ->
+        val m = mod(ability)
+        val prepared = if (dndClass.preparesSpells) {
+            val casterLevel = if (dndClass.casterType == CasterType.HALF) level / 2 else level
+            maxOf(1, m + casterLevel)
+        } else {
+            null
+        }
+        SpellcastingInfo(ability, 8 + proficiency + m, proficiency + m, prepared)
+    }
+
+    val spellSlots: List<Int> = Rules.spellSlots(dndClass.casterType, level)
+
+    // ---------- Progressão ----------
+
+    val unlockedFeatures: List<Pair<Int, String>> = dndClass.featuresUpTo(level)
+
+    val levelFromXp: Int = Rules.levelForXp(character.experience)
+
+    /** Recursos numéricos da classe no nível atual (fúrias, ki, ataque furtivo...). */
+    val classResources: List<Pair<String, String>> = buildList {
+        val cha = mod(Ability.CHA)
+        when (dndClass.id) {
+            "barbarian" -> {
+                val rages = when {
+                    level >= 20 -> "Ilimitadas"
+                    level >= 17 -> "6"
+                    level >= 12 -> "5"
+                    level >= 6 -> "4"
+                    level >= 3 -> "3"
+                    else -> "2"
+                }
+                add("Fúrias por descanso longo" to rages)
+                add("Dano de fúria" to if (level >= 16) "+4" else if (level >= 9) "+3" else "+2")
+            }
+            "bard" -> {
+                val die = when {
+                    level >= 15 -> "d12"
+                    level >= 10 -> "d10"
+                    level >= 5 -> "d8"
+                    else -> "d6"
+                }
+                add("Inspiração de Bardo" to "${maxOf(1, cha)}× $die")
+            }
+            "cleric" -> if (level >= 2) {
+                add("Canalizar Divindade" to "${if (level >= 18) 3 else if (level >= 6) 2 else 1}× por descanso")
+            }
+            "druid" -> if (level >= 2) {
+                add("Forma Selvagem" to "2× por descanso")
+                add("ND máximo" to if (level >= 8) "1" else if (level >= 4) "1/2" else "1/4")
+            }
+            "fighter" -> {
+                add("Retomar o Fôlego" to "1d10+$level PV")
+                if (level >= 2) add("Surto de Ação" to "${if (level >= 17) 2 else 1}× por descanso")
+                if (level >= 9) add("Indomável" to "${if (level >= 17) 3 else if (level >= 13) 2 else 1}× por descanso longo")
+            }
+            "monk" -> {
+                add("Dado de Artes Marciais" to when {
+                    level >= 17 -> "d10"
+                    level >= 11 -> "d8"
+                    level >= 5 -> "d6"
+                    else -> "d4"
+                })
+                if (level >= 2) {
+                    add("Pontos de Ki" to "$level")
+                    val bonus = when {
+                        level >= 18 -> "9"
+                        level >= 14 -> "7,5"
+                        level >= 10 -> "6"
+                        level >= 6 -> "4,5"
+                        else -> "3"
+                    }
+                    add("Movimento sem Armadura" to "+$bonus m")
+                }
+            }
+            "paladin" -> {
+                add("Cura pelas Mãos" to "${5 * level} PV")
+                add("Sentido Divino" to "${1 + maxOf(0, cha)}× por descanso longo")
+            }
+            "ranger" -> add("Inimigos favoritos" to if (level >= 14) "3" else if (level >= 6) "2" else "1")
+            "rogue" -> add("Ataque Furtivo" to "${(level + 1) / 2}d6")
+            "sorcerer" -> if (level >= 2) add("Pontos de Feitiçaria" to "$level")
+            "warlock" -> if (level >= 2) {
+                val invocations = when {
+                    level >= 18 -> 8
+                    level >= 15 -> 7
+                    level >= 12 -> 6
+                    level >= 9 -> 5
+                    level >= 7 -> 4
+                    level >= 5 -> 3
+                    else -> 2
+                }
+                add("Invocações conhecidas" to "$invocations")
+            }
+            "wizard" -> add("Recuperação Arcana" to "${(level + 1) / 2} níveis de espaço")
+        }
+    }
+}
+
+fun formatMeters(m: Double): String =
+    if (m % 1.0 == 0.0) "${m.toInt()} m" else "${m.toString().replace('.', ',')} m"

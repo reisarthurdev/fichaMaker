@@ -1,0 +1,230 @@
+package com.reisarthurdev.fichamaker.ui.editor
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.GpsFixed
+import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.outlined.Circle
+import androidx.compose.material.icons.filled.Circle
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.reisarthurdev.fichamaker.data.model.Character
+import com.reisarthurdev.fichamaker.data.model.SpellEntry
+import com.reisarthurdev.fichamaker.data.rules.CasterType
+import com.reisarthurdev.fichamaker.data.rules.CharacterStats
+import com.reisarthurdev.fichamaker.data.rules.Rules
+import com.reisarthurdev.fichamaker.ui.components.DropdownField
+import com.reisarthurdev.fichamaker.ui.components.SectionCard
+import com.reisarthurdev.fichamaker.ui.components.StatTile
+import com.reisarthurdev.fichamaker.ui.components.TabColumn
+
+private fun levelLabel(level: Int) = if (level == 0) "Truques" else "${level}º círculo"
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SpellsTab(
+    character: Character,
+    stats: CharacterStats,
+    onUpdate: (CharacterUpdate) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var showAddDialog by remember { mutableStateOf(false) }
+    val casting = stats.spellcasting
+
+    TabColumn(modifier) {
+        if (casting == null) {
+            SectionCard("Conjuração") {
+                Text(
+                    "${stats.dndClass.name} não conjura magias por padrão. Ainda dá pra registrar magias vindas de " +
+                        "subclasse (ex.: Cavaleiro Arcano), raça, talentos ou itens.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatTile("Atributo", casting.ability.short, Icons.Filled.Psychology, Modifier.weight(1f))
+                StatTile("CD de resistência", "${casting.saveDc}", Icons.Filled.AutoAwesome, Modifier.weight(1f))
+                StatTile("Ataque mágico", Rules.formatModifier(casting.attackBonus), Icons.Filled.GpsFixed, Modifier.weight(1f))
+            }
+            casting.preparedLimit?.let { limit ->
+                val prepared = character.spells.count { it.level > 0 && it.prepared }
+                Text(
+                    "Magias preparadas: $prepared/$limit",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (prepared > limit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+
+        if (stats.spellSlots.any { it > 0 }) {
+            val pact = stats.dndClass.casterType == CasterType.PACT
+            SectionCard(
+                title = if (pact) "Espaços de Magia de Pacto" else "Espaços de magia",
+                action = {
+                    TextButton(onClick = { onUpdate { it.copy(slotsUsed = List(9) { 0 }) } }) { Text("Restaurar") }
+                },
+            ) {
+                Text(
+                    "Toque para marcar um espaço como gasto.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                stats.spellSlots.forEachIndexed { index, total ->
+                    if (total > 0) {
+                        val used = character.slotsUsed.getOrElse(index) { 0 }.coerceAtMost(total)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(levelLabel(index + 1), Modifier.width(96.dp))
+                            FlowRow {
+                                repeat(total) { slot ->
+                                    val spent = slot < used
+                                    IconToggleButton(
+                                        checked = spent,
+                                        onCheckedChange = {
+                                            val newUsed = if (spent) slot else slot + 1
+                                            onUpdate { c ->
+                                                val list = c.slotsUsed.toMutableList().apply { while (size < 9) add(0) }
+                                                list[index] = newUsed
+                                                c.copy(slotsUsed = list)
+                                            }
+                                        },
+                                    ) {
+                                        Icon(
+                                            if (spent) Icons.Outlined.Circle else Icons.Filled.Circle,
+                                            contentDescription = if (spent) "Espaço gasto" else "Espaço disponível",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Button(onClick = { showAddDialog = true }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+            Text("Adicionar magia", Modifier.padding(start = 8.dp))
+        }
+
+        if (character.spells.isEmpty()) {
+            Text(
+                "Nenhuma magia registrada.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        character.spells.groupBy { it.level }.toSortedMap().forEach { (level, spells) ->
+            SectionCard(levelLabel(level)) {
+                spells.sortedBy { it.name }.forEach { spell ->
+                    SpellRow(
+                        spell = spell,
+                        showPrepared = level > 0 && stats.dndClass.preparesSpells,
+                        onTogglePrepared = { checked ->
+                            onUpdate { c -> c.copy(spells = c.spells.map { if (it.id == spell.id) it.copy(prepared = checked) else it }) }
+                        },
+                        onDelete = { onUpdate { c -> c.copy(spells = c.spells.filterNot { it.id == spell.id }) } },
+                    )
+                }
+            }
+        }
+    }
+
+    if (showAddDialog) {
+        AddSpellDialog(
+            onConfirm = { spell ->
+                onUpdate { it.copy(spells = it.spells + spell) }
+                showAddDialog = false
+            },
+            onDismiss = { showAddDialog = false },
+        )
+    }
+}
+
+@Composable
+private fun SpellRow(
+    spell: SpellEntry,
+    showPrepared: Boolean,
+    onTogglePrepared: (Boolean) -> Unit,
+    onDelete: () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (showPrepared) {
+            Checkbox(checked = spell.prepared, onCheckedChange = onTogglePrepared)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(spell.name, style = MaterialTheme.typography.bodyLarge)
+            if (spell.notes.isNotBlank()) {
+                Text(spell.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, contentDescription = "Remover magia") }
+    }
+}
+
+@Composable
+private fun AddSpellDialog(onConfirm: (SpellEntry) -> Unit, onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var level by remember { mutableIntStateOf(0) }
+    var notes by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Nova magia") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Nome") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                DropdownField(
+                    label = "Nível",
+                    options = (0..9).toList(),
+                    selected = level,
+                    optionLabel = ::levelLabel,
+                    onSelect = { level = it },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    notes, { notes = it },
+                    label = { Text("Notas (alcance, dano, componentes...)") },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = name.isNotBlank(),
+                onClick = { onConfirm(SpellEntry(name = name.trim(), level = level, notes = notes.trim())) },
+            ) { Text("Adicionar") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+    )
+}
