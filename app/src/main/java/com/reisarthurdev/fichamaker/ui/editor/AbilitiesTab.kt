@@ -3,7 +3,6 @@ package com.reisarthurdev.fichamaker.ui.editor
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -66,7 +65,7 @@ fun AbilitiesTab(
     TabColumn(modifier) {
         SectionCard("Gerar atributos") {
             HelpText(
-                "Os seis atributos medem o que o personagem faz bem. O número grande é o valor total; " +
+                "O número grande é o valor total; " +
                     "o modificador (ex.: +2) é o que você soma nas rolagens. Aqui você ajusta o valor base, " +
                     "sem a raça, que é somada sozinha.",
             )
@@ -76,24 +75,34 @@ fun AbilitiesTab(
                     "Os dois primeiros distribuem na prioridade de ${cls.name}: " +
                     "${cls.abilityPriority.joinToString(" > ") { it.short }}.",
             )
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = {
-                    onUpdate { it.copy(baseScores = Rules.distributeByPriority(Rules.standardArray, cls.abilityPriority)) }
-                }) {
+            // Linha 1: array padrão e compra de pontos dividindo a largura; linha 2: rolagem ocupando tudo.
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(
+                    onClick = {
+                        onUpdate { it.copy(baseScores = Rules.distributeByPriority(Rules.standardArray, cls.abilityPriority)) }
+                    },
+                    modifier = Modifier.weight(1f),
+                ) {
                     Icon(Icons.Filled.AutoFixHigh, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text("Array padrão", Modifier.padding(start = 8.dp))
+                    Text("Array padrão", Modifier.padding(start = 8.dp), maxLines = 1)
                 }
-                OutlinedButton(onClick = {
+                OutlinedButton(
+                    onClick = { onUpdate { it.copy(baseScores = Ability.entries.associateWith { 8 }) } },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("Compra de pontos", maxLines = 1)
+                }
+            }
+            OutlinedButton(
+                onClick = {
                     val rolls = List(6) { Rules.roll4d6DropLowest() }
                     onUpdate { it.copy(baseScores = Rules.distributeByPriority(rolls, cls.abilityPriority)) }
                     rollKey++
-                }) {
-                    Icon(Icons.Filled.Casino, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text("Rolar 4d6", Modifier.padding(start = 8.dp))
-                }
-                OutlinedButton(onClick = { onUpdate { it.copy(baseScores = Ability.entries.associateWith { 8 }) } }) {
-                    Text("Compra de pontos (8)")
-                }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Filled.Casino, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text("Rolar 4d6", Modifier.padding(start = 8.dp))
             }
             val pointBuy = Rules.pointBuyTotal(Ability.entries.map { character.baseScores[it] ?: 10 })
             if (pointBuy != null) {

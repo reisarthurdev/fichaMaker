@@ -26,6 +26,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -39,7 +40,6 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.reisarthurdev.fichamaker.FichaApp
 import com.reisarthurdev.fichamaker.data.storage.ThemeMode
-import com.reisarthurdev.fichamaker.ui.components.HelpText
 import com.reisarthurdev.fichamaker.ui.components.LabeledRow
 import com.reisarthurdev.fichamaker.ui.components.SectionCard
 import com.reisarthurdev.fichamaker.ui.components.TabColumn
@@ -95,55 +95,56 @@ fun SettingsScreen(
         viewModel.messages.collect { snackbar.showSnackbar(it) }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Configurações") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
-                    }
-                },
-            )
-        },
-        snackbarHost = { SnackbarHost(snackbar) },
-    ) { padding ->
-        TabColumn(Modifier.padding(padding)) {
-            SectionCard("Aparência") {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    ThemeMode.entries.forEachIndexed { index, mode ->
-                        SegmentedButton(
-                            selected = theme.mode == mode,
-                            onClick = { viewModel.settings.setThemeMode(mode) },
-                            shape = SegmentedButtonDefaults.itemShape(index, ThemeMode.entries.size),
-                        ) { Text(mode.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    }
-                }
-                if (viewModel.settings.supportsDynamicColor) {
-                    LabeledRow("Cores dinâmicas (Material You)") {
-                        Switch(
-                            checked = theme.dynamicColor,
-                            onCheckedChange = viewModel.settings::setDynamicColor,
-                        )
-                    }
-                    HelpText("Usa as cores do seu papel de parede. Desligado, o app usa a paleta própria.")
-                }
-            }
-
-            SectionCard("Dados") {
-                val count = characters.orEmpty().size
-                ListItem(
-                    headlineContent = { Text("Exportar todas as fichas") },
-                    supportingContent = {
-                        Text(if (count == 0) "Nenhuma ficha para exportar" else "$count ficha(s) num arquivo .json, com as fotos")
-                    },
-                    leadingContent = { Icon(Icons.Filled.FileDownload, contentDescription = null) },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    modifier = Modifier.clickable(enabled = count > 0) {
-                        exportLauncher.launch("fichamaker-backup-${LocalDate.now()}.json")
+    // Vários componentes do Material 3 (barra do topo, botões segmentados, chave) animam a própria
+    // cor; numa troca de tema eles chegariam atrasados. Recriar o conteúdo quando o tema muda faz
+    // tudo já nascer com as cores novas, no mesmo quadro.
+    key(theme) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text("Configurações") },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
+                        }
                     },
                 )
-                HelpText("Para restaurar ou passar para outro celular, use \"Importar ficha\" no botão + da tela inicial.")
+            },
+            snackbarHost = { SnackbarHost(snackbar) },
+        ) { padding ->
+            TabColumn(Modifier.padding(padding)) {
+                SectionCard("Aparência") {
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        ThemeMode.entries.forEachIndexed { index, mode ->
+                            SegmentedButton(
+                                selected = theme.mode == mode,
+                                onClick = { viewModel.settings.setThemeMode(mode) },
+                                shape = SegmentedButtonDefaults.itemShape(index, ThemeMode.entries.size),
+                            ) { Text(mode.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        }
+                    }
+                    if (viewModel.settings.supportsDynamicColor) {
+                        LabeledRow("Cores dinâmicas (Material You)") {
+                            Switch(
+                                checked = theme.dynamicColor,
+                                onCheckedChange = viewModel.settings::setDynamicColor,
+                            )
+                        }
+                    }
+                }
+
+                SectionCard("Dados") {
+                    val count = characters.orEmpty().size
+                    ListItem(
+                        headlineContent = { Text("Exportar todas as fichas") },
+                        supportingContent = if (count == 0) ({ Text("Nenhuma ficha para exportar") }) else null,
+                        leadingContent = { Icon(Icons.Filled.FileDownload, contentDescription = null) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.clickable(enabled = count > 0) {
+                            exportLauncher.launch("fichamaker-backup-${LocalDate.now()}.json")
+                        },
+                    )
+                }
             }
         }
     }

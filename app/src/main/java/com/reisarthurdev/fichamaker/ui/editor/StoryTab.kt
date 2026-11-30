@@ -8,7 +8,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.reisarthurdev.fichamaker.data.model.Character
-import com.reisarthurdev.fichamaker.ui.components.HelpText
 import com.reisarthurdev.fichamaker.ui.components.SectionCard
 import com.reisarthurdev.fichamaker.ui.components.TabColumn
 import com.reisarthurdev.fichamaker.ui.components.TextAreaField
@@ -55,16 +54,11 @@ fun StoryTab(character: Character, onUpdate: (CharacterUpdate) -> Unit, modifier
             }
         }
         SectionCard("Personalidade") {
-            HelpText(
-                "Traços: jeito de ser. Ideais: no que acredita. Vínculos: pessoas, lugares ou coisas que importam. " +
-                    "Defeitos: fraquezas que o mestre pode explorar. Ajudam a interpretar e podem render inspiração.",
-            )
             personalityFields.forEach { field ->
                 TextAreaField(field.get(character), { v -> onUpdate { field.set(it, v) } }, field.label, minLines = 2)
             }
         }
         SectionCard("História") {
-            HelpText("De onde veio, o que quer e por que se aventura. Anotações servem para pistas, NPCs e missões.")
             TextAreaField(character.backstory, { v -> onUpdate { it.copy(backstory = v) } }, "História do personagem", minLines = 5)
             TextAreaField(character.allies, { v -> onUpdate { it.copy(allies = v) } }, "Aliados e organizações")
             TextAreaField(character.notes, { v -> onUpdate { it.copy(notes = v) } }, "Anotações da campanha", minLines = 4)

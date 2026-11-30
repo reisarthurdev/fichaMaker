@@ -217,7 +217,6 @@ fun CombatTab(
             onValueChange = { v -> onUpdate { it.copy(featuresText = v) } },
             label = "Talentos e outras características",
         )
-        HelpText("Anote talentos, dádivas, itens especiais ou qualquer habilidade que não esteja listada acima.")
     }
 }
 
