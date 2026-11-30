@@ -87,6 +87,15 @@ class RoomManager(
             nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener)
             registration = listener
 
+            // Publica já o estado inicial: a tela da sala abre logo em seguida e não pode encontrar "sem sala".
+            _session.value = RoomState(
+                roomId = roomId,
+                roomName = roomName,
+                isHost = true,
+                status = RoomStatus.CONNECTED,
+                members = emptyList(),
+                ownPlayerId = null,
+            )
             sessionJob = scope.launch {
                 newHost.members.collect { members ->
                     _session.value = RoomState(
@@ -110,6 +119,15 @@ class RoomManager(
             .distinctUntilChanged()
         val newGuest = RoomGuest(room, deviceId, characterFlow, photos, scope)
         guest = newGuest
+        // Estado inicial síncrono (mesmo motivo do host): a tela da sala abre logo depois.
+        _session.value = RoomState(
+            roomId = room.id,
+            roomName = room.name,
+            isHost = false,
+            status = RoomStatus.CONNECTING,
+            members = emptyList(),
+            ownPlayerId = deviceId,
+        )
         newGuest.start()
         sessionJob = scope.launch {
             newGuest.state.collect { s ->
