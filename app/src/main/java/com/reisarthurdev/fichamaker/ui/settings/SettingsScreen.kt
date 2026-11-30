@@ -138,6 +138,7 @@ fun SettingsScreen(
 }
 
 /** Barra simples (sem animação de cor), com voltar e título. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SimpleTopBar(title: String, onBack: () -> Unit) {
     Row(
