@@ -2,6 +2,7 @@ package com.reisarthurdev.fichamaker
 
 import android.app.Application
 import com.reisarthurdev.fichamaker.data.storage.CharacterRepository
+import com.reisarthurdev.fichamaker.data.storage.CharacterTransfer
 import com.reisarthurdev.fichamaker.data.storage.PhotoStorage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -13,6 +14,8 @@ class FichaApp : Application() {
         private set
     lateinit var repository: CharacterRepository
         private set
+    lateinit var transfer: CharacterTransfer
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -22,5 +25,6 @@ class FichaApp : Application() {
             photos = photos,
             scope = CoroutineScope(SupervisorJob()),
         )
+        transfer = CharacterTransfer(photos)
     }
 }

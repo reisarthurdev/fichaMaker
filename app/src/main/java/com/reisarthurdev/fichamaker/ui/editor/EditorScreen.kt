@@ -4,8 +4,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,11 +37,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -50,7 +49,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.reisarthurdev.fichamaker.data.rules.CharacterStats
-import com.reisarthurdev.fichamaker.ui.theme.slideByIndex
 import kotlinx.coroutines.launch
 
 private enum class EditorTab(val label: String, val icon: ImageVector) {
@@ -70,7 +68,8 @@ fun EditorScreen(
 ) {
     val character by viewModel.draft.collectAsStateWithLifecycle()
     val stats = remember(character) { CharacterStats(character) }
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    // Pager guarda a aba atual (sobrevive a rotação) e permite trocar de aba arrastando o dedo.
+    val pagerState = rememberPagerState(pageCount = { EditorTab.entries.size })
     var showDiscardDialog by remember { mutableStateOf(false) }
     var nameError by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
@@ -91,7 +90,7 @@ fun EditorScreen(
                 onClose()
             } else {
                 nameError = true
-                tab = EditorTab.BASICS.ordinal
+                pagerState.animateScrollToPage(EditorTab.BASICS.ordinal)
                 snackbar.showSnackbar("Dê um nome ao personagem para salvar")
             }
         }
@@ -125,11 +124,11 @@ fun EditorScreen(
                         }
                     },
                 )
-                ScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) {
+                ScrollableTabRow(selectedTabIndex = pagerState.currentPage, edgePadding = 8.dp) {
                     EditorTab.entries.forEach { t ->
                         Tab(
-                            selected = tab == t.ordinal,
-                            onClick = { tab = t.ordinal },
+                            selected = pagerState.currentPage == t.ordinal,
+                            onClick = { scope.launch { pagerState.animateScrollToPage(t.ordinal) } },
                             text = { Text(t.label) },
                             icon = { Icon(t.icon, contentDescription = null) },
                         )
@@ -139,19 +138,18 @@ fun EditorScreen(
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        val modifier = Modifier
-            .fillMaxSize()
-            .padding(padding)
-            .consumeWindowInsets(padding)
-            .imePadding()
         val onUpdate = viewModel::update
-        // Troca de aba desliza na direção da aba escolhida (direita → esquerda ao avançar).
-        AnimatedContent(
-            targetState = tab,
-            transitionSpec = { slideByIndex() },
-            label = "editorTab",
-        ) { shownTab ->
-            when (EditorTab.entries[shownTab]) {
+        val modifier = Modifier.fillMaxSize()
+        // Arrastar para os lados troca de aba; tocar numa aba anima até ela.
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .consumeWindowInsets(padding)
+                .imePadding(),
+        ) { page ->
+            when (EditorTab.entries[page]) {
                 EditorTab.BASICS -> BasicsTab(
                     character = character,
                     stats = stats,
@@ -184,11 +182,9 @@ fun EditorScreen(
             onDismissRequest = { showDiscardDialog = false },
             title = { Text("Sair sem salvar?") },
             text = { Text("As alterações desta ficha serão perdidas.") },
+            // "Cancelar" (ficar na ficha) é o botão de destaque: é a opção segura.
             confirmButton = {
-                TextButton(onClick = {
-                    showDiscardDialog = false
-                    save()
-                }) { Text("Salvar") }
+                Button(onClick = { showDiscardDialog = false }) { Text("Cancelar") }
             },
             dismissButton = {
                 TextButton(onClick = {

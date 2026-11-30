@@ -2,6 +2,7 @@ package com.reisarthurdev.fichamaker.data.storage
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +43,16 @@ class PhotoStorage(context: Context) {
             bitmap.recycle()
             name
         }.getOrNull()
+    }
+
+    /** Salva uma foto recebida como bytes (ficha importada). Só aceita se for imagem de verdade. */
+    fun importBytes(bytes: ByteArray): String? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val name = "${UUID.randomUUID()}.jpg"
+        fileFor(name).writeBytes(bytes)
+        return name
     }
 
     /** Duplica uma foto existente (usado ao duplicar uma ficha). */

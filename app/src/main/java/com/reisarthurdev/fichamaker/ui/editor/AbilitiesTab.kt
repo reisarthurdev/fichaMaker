@@ -31,6 +31,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -44,6 +49,8 @@ import com.reisarthurdev.fichamaker.data.rules.Rules
 import com.reisarthurdev.fichamaker.ui.components.HelpText
 import com.reisarthurdev.fichamaker.ui.components.SectionCard
 import com.reisarthurdev.fichamaker.ui.components.TabColumn
+import kotlinx.coroutines.delay
+import kotlin.random.Random
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -54,6 +61,8 @@ fun AbilitiesTab(
     modifier: Modifier = Modifier,
 ) {
     val cls = stats.dndClass
+    // Muda a cada rolagem: é o sinal para os cartões "girarem" os números.
+    var rollKey by remember { mutableIntStateOf(0) }
     TabColumn(modifier) {
         SectionCard("Gerar atributos") {
             HelpText(
@@ -77,6 +86,7 @@ fun AbilitiesTab(
                 OutlinedButton(onClick = {
                     val rolls = List(6) { Rules.roll4d6DropLowest() }
                     onUpdate { it.copy(baseScores = Rules.distributeByPriority(rolls, cls.abilityPriority)) }
+                    rollKey++
                 }) {
                     Icon(Icons.Filled.Casino, contentDescription = null, modifier = Modifier.size(18.dp))
                     Text("Rolar 4d6", Modifier.padding(start = 8.dp))
@@ -103,6 +113,7 @@ fun AbilitiesTab(
                         base = character.baseScores[ability] ?: 10,
                         racialBonus = stats.racialBonus(ability),
                         total = stats.scores.getValue(ability),
+                        rollKey = rollKey,
                         modifier = Modifier.weight(1f),
                         onBaseChange = { v ->
                             onUpdate { it.copy(baseScores = it.baseScores + (ability to v)) }
@@ -140,10 +151,16 @@ fun AbilitiesTab(
                     "O mestre pede quando o resultado é incerto.",
             )
             Text(
-                if (options.isEmpty()) {
-                    "${cls.name} escolhe ${cls.skillChoices} perícias quaisquer (${stats.classSkillsChosen}/${cls.skillChoices})."
-                } else {
-                    "${cls.name} escolhe ${cls.skillChoices} entre as marcadas com \"classe\" (${stats.classSkillsChosen}/${cls.skillChoices})."
+                buildString {
+                    append(
+                        if (options.isEmpty()) "${cls.name} escolhe ${cls.skillChoices} perícias quaisquer"
+                        else "${cls.name} escolhe ${cls.skillChoices} entre as marcadas com \"classe\"",
+                    )
+                    if (stats.race.extraSkillChoices > 0) {
+                        append(" + ${stats.race.extraSkillChoices} quaisquer por ser ${stats.race.name}")
+                    }
+                    append(". Escolhidas: ${stats.skillPicksUsed}/${stats.skillPicksAllowed}.")
+                    if (stats.skillPicksUsed > stats.skillPicksAllowed) append(" Desmarque o excesso.")
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -189,9 +206,11 @@ private fun AbilityCard(
     base: Int,
     racialBonus: Int,
     total: Int,
+    rollKey: Int,
     onBaseChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val shown = rememberRollingValue(total, rollKey)
     Card(
         modifier = modifier,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -208,10 +227,10 @@ private fun AbilityCard(
                 modifier = Modifier.padding(horizontal = 8.dp),
                 textAlign = TextAlign.Center,
             )
-            Text("$total", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+            Text("$shown", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
             Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(50)) {
                 Text(
-                    Rules.formatModifier(Rules.modifier(total)),
+                    Rules.formatModifier(Rules.modifier(shown)),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp),
@@ -254,7 +273,8 @@ private fun SkillRow(
         Checkbox(
             checked = proficient,
             onCheckedChange = onToggleProficiency,
-            enabled = granted == null,
+            // Desmarcar sempre pode; marcar só enquanto houver escolhas sobrando.
+            enabled = granted == null && (proficient || stats.canPickSkill(skill)),
         )
         Column(Modifier.weight(1f)) {
             Text(skill.label, style = MaterialTheme.typography.bodyLarge)
@@ -283,4 +303,28 @@ private fun SkillRow(
             modifier = Modifier.width(40.dp),
         )
     }
+}
+
+/**
+ * Valor exibido de um atributo. Quando [rollKey] muda (alguém rolou os dados), mostra números
+ * aleatórios trocando cada vez mais devagar por ~0,7 s e para no [target]. Mudanças normais
+ * (botões + e −) aparecem na hora.
+ */
+@Composable
+private fun rememberRollingValue(target: Int, rollKey: Int): Int {
+    var shown by remember { mutableIntStateOf(target) }
+    var lastRollKey by remember { mutableIntStateOf(rollKey) }
+    LaunchedEffect(target, rollKey) {
+        if (rollKey != lastRollKey) {
+            lastRollKey = rollKey
+            var frameMs = 30L
+            while (frameMs < 160L) {
+                shown = Random.nextInt(3, 19)
+                delay(frameMs)
+                frameMs = frameMs * 115 / 100 + 4 // desacelera, como um dado parando
+            }
+        }
+        shown = target
+    }
+    return shown
 }

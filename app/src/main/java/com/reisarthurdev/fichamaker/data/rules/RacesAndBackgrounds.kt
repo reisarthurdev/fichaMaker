@@ -19,6 +19,8 @@ data class Race(
     val speedMeters: Double,
     val size: String,
     val skills: Set<Skill> = emptySet(),
+    /** Perícias extras à escolha, de qualquer lista (Meio-Elfo). */
+    val extraSkillChoices: Int = 0,
     val hpPerLevel: Int = 0,
     val languages: String,
     val traits: List<String>,
@@ -57,7 +59,7 @@ object Races {
             languages = "Comum, Gnômico", traits = gnomeTraits + listOf("Ilusionista Nato", "Falar com Bestas Pequenas")),
         Race("rock_gnome", "Gnomo das Rochas", "Gnomo inventor que monta pequenos mecanismos.", mapOf(INT to 2, CON to 1), speedMeters = 7.5, size = "Pequeno",
             languages = "Comum, Gnômico", traits = gnomeTraits + listOf("Conhecimento de Artífice", "Engenhoqueiro")),
-        Race("half_elf", "Meio-Elfo", "Carismático e versátil: +2 CAR, +1 em dois atributos e duas perícias à escolha.", mapOf(CHA to 2), flexibleBonusCount = 2, speedMeters = 9.0, size = "Médio",
+        Race("half_elf", "Meio-Elfo", "Carismático e versátil: +2 CAR, +1 em dois atributos e duas perícias à escolha.", mapOf(CHA to 2), flexibleBonusCount = 2, extraSkillChoices = 2, speedMeters = 9.0, size = "Médio",
             languages = "Comum, Élfico + 1 à escolha",
             traits = listOf("Visão no Escuro (18 m)", "Ancestral Feérico", "Versatilidade em Perícias (2 perícias à escolha)")),
         Race("half_orc", "Meio-Orc", "Forte e intimidador; resiste a cair com 0 PV uma vez por descanso.", mapOf(STR to 2, CON to 1), speedMeters = 9.0, size = "Médio",

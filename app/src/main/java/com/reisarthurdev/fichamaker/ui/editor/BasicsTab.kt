@@ -214,7 +214,7 @@ private fun SubclassPicker(character: Character, cls: DndClass, onUpdate: (Chara
     }
 
     DropdownField(
-        label = cls.subclassTitle,
+        label = "Subclasse (${cls.subclassTitle})",
         options = options,
         selected = selected,
         optionLabel = { option ->

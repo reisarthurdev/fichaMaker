@@ -46,7 +46,11 @@ data class WeaponTraining(
     }
 }
 
-data class Feature(val level: Int, val name: String, val description: String)
+/**
+ * Característica de classe. [subclassSlot] marca as entradas genéricas ("Característica de Caminho"...)
+ * que são trocadas pelas características reais quando o personagem tem uma subclasse oficial.
+ */
+data class Feature(val level: Int, val name: String, val description: String, val subclassSlot: Boolean = false)
 
 data class Subclass(
     val name: String,
@@ -104,10 +108,10 @@ private const val FIGHTING_STYLE_DESC =
 private fun asi(level: Int) = Feature(level, ASI_NAME, ASI_DESC)
 
 private fun sub(level: Int, title: String) =
-    Feature(level, "Característica de $title", "Benefício da sua subclasse neste nível; veja a descrição completa no livro dela.")
+    Feature(level, "Característica de $title", "Ganha uma característica da subclasse. Escolha a subclasse na aba Básico para ver qual.", subclassSlot = true)
 
 private fun pick(level: Int, title: String) =
-    Feature(level, title, "Escolha sua subclasse (campo Subclasse na aba Básico).")
+    Feature(level, title, "Escolha sua subclasse no campo Subclasse da aba Básico.", subclassSlot = true)
 
 object DndClasses {
     private val casterSimpleWeapons = setOf("dagger", "dart", "sling", "quarterstaff", "light_crossbow")

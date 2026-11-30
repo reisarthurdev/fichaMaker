@@ -38,17 +38,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,7 +68,6 @@ import com.reisarthurdev.fichamaker.ui.components.SectionCard
 import com.reisarthurdev.fichamaker.ui.components.Stepper
 import com.reisarthurdev.fichamaker.ui.components.TabColumn
 import com.reisarthurdev.fichamaker.ui.components.TextAreaField
-import kotlinx.coroutines.launch
 
 @Composable
 fun InventoryTab(
@@ -254,8 +250,9 @@ private fun InventoryRow(
 private fun ItemCatalogDialog(onAdd: (Item) -> Unit, onCustom: () -> Unit, onDismiss: () -> Unit) {
     var query by remember { mutableStateOf("") }
     var category by remember { mutableStateOf<ItemCategory?>(null) }
-    val snackbar = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
+    // Quantas unidades de cada item foram adicionadas nesta abertura do catálogo.
+    // Mostrado no próprio item: não depende de notificação, que ficava cortada no rodapé do diálogo.
+    val added = remember { mutableStateMapOf<String, Int>() }
     val results = remember(query, category) {
         val q = query.trim()
         ItemCatalog.all.filter { item ->
@@ -268,7 +265,19 @@ private fun ItemCatalogDialog(onAdd: (Item) -> Unit, onCustom: () -> Unit, onDis
             modifier = Modifier.fillMaxSize(),
             topBar = {
                 TopAppBar(
-                    title = { Text("Catálogo de itens") },
+                    title = {
+                        Column {
+                            Text("Catálogo de itens")
+                            val total = added.values.sum()
+                            if (total > 0) {
+                                Text(
+                                    "$total adicionado${if (total > 1) "s" else ""} ao inventário",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    },
                     navigationIcon = {
                         IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, contentDescription = "Fechar") }
                     },
@@ -280,7 +289,6 @@ private fun ItemCatalogDialog(onAdd: (Item) -> Unit, onCustom: () -> Unit, onDis
                     },
                 )
             },
-            snackbarHost = { SnackbarHost(snackbar) },
         ) { padding ->
             Column(Modifier.padding(padding)) {
                 OutlinedTextField(
@@ -310,14 +318,30 @@ private fun ItemCatalogDialog(onAdd: (Item) -> Unit, onCustom: () -> Unit, onDis
                         ListItem(
                             headlineContent = { Text(item.name) },
                             supportingContent = { Text(item.summary()) },
-                            trailingContent = { Text(item.cost, style = MaterialTheme.typography.labelLarge) },
+                            trailingContent = {
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(item.cost, style = MaterialTheme.typography.labelLarge)
+                                    added[item.id]?.let { count ->
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                Icons.Filled.Check,
+                                                contentDescription = "Adicionado",
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                            Text(
+                                                "×$count",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
+                                    }
+                                }
+                            },
                             overlineContent = { Text(item.category.label) },
                             modifier = Modifier.clickable {
                                 onAdd(item)
-                                scope.launch {
-                                    snackbar.currentSnackbarData?.dismiss()
-                                    snackbar.showSnackbar("${item.name} adicionado", duration = SnackbarDuration.Short)
-                                }
+                                added[item.id] = (added[item.id] ?: 0) + 1
                             },
                         )
                     }

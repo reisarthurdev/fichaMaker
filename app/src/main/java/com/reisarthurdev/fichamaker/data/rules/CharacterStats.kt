@@ -66,9 +66,24 @@ class CharacterStats(val character: Character) {
         else -> 0
     }
 
-    /** Quantas das perícias escolhidas contam para a cota da classe. */
-    val classSkillsChosen: Int = character.skillProficiencies
-        .count { (dndClass.skillOptions.isEmpty() || it in dndClass.skillOptions) && it !in grantedSkills }
+    fun isClassSkill(skill: Skill): Boolean = dndClass.skillOptions.isEmpty() || skill in dndClass.skillOptions
+
+    /** Perícias escolhidas pelo jogador (as dadas por raça/antecedente não contam). */
+    private val chosenSkills = character.skillProficiencies.filter { it !in grantedSkills }
+
+    /** Total que pode escolher: cota da classe + extras da raça. */
+    val skillPicksAllowed: Int = dndClass.skillChoices + race.extraSkillChoices
+    val skillPicksUsed: Int = chosenSkills.size
+
+    /** Escolhas fora da lista da classe só cabem nos extras da raça. */
+    private val outsideClassPicks = chosenSkills.count { !isClassSkill(it) }
+
+    /** Pode marcar esta perícia agora sem passar dos limites? */
+    fun canPickSkill(skill: Skill): Boolean =
+        skill !in grantedSkills &&
+            !isProficient(skill) &&
+            skillPicksUsed < skillPicksAllowed &&
+            (isClassSkill(skill) || outsideClassPicks < race.extraSkillChoices)
 
     val passivePerception: Int = 10 + skillBonus(Skill.PERCEPTION)
 
@@ -204,7 +219,21 @@ class CharacterStats(val character: Character) {
 
     // ---------- Progressão ----------
 
-    val unlockedFeatures: List<Feature> = dndClass.featuresUpTo(level)
+    /**
+     * Características liberadas até o nível atual. Com uma subclasse oficial escolhida, as entradas genéricas
+     * de subclasse dão lugar às características reais dela, na ordem dos níveis.
+     */
+    val unlockedFeatures: List<Feature> = run {
+        val classFeatures = dndClass.featuresUpTo(level)
+        if (subclass == null) {
+            classFeatures
+        } else {
+            val subclassFeatures = SubclassFeatures.of(subclass.name)
+                .filter { it.level <= level }
+                .map { it.copy(name = "${it.name} (${subclass.name})") }
+            (classFeatures.filterNot { it.subclassSlot } + subclassFeatures).sortedBy { it.level }
+        }
+    }
 
     val levelFromXp: Int = Rules.levelForXp(character.experience)
 

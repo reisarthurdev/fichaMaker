@@ -133,3 +133,19 @@ data class Character(
     val backstory: String = "",
     val notes: String = "",
 )
+
+/**
+ * Arquivo de compartilhamento (.json). Leva a ficha e a foto embutida em Base64,
+ * para quem recebe ver tudo sem precisar de outro arquivo.
+ */
+@Serializable
+data class ExportedCharacter(
+    val format: String = FORMAT,
+    val version: Int = 1,
+    val character: Character,
+    val photo: String? = null,
+) {
+    companion object {
+        const val FORMAT = "fichamaker"
+    }
+}
