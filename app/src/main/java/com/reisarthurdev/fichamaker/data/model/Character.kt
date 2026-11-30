@@ -6,35 +6,35 @@ import java.util.UUID
 fun newId(): String = UUID.randomUUID().toString()
 
 @Serializable
-enum class Ability(val label: String, val short: String) {
-    STR("Força", "FOR"),
-    DEX("Destreza", "DES"),
-    CON("Constituição", "CON"),
-    INT("Inteligência", "INT"),
-    WIS("Sabedoria", "SAB"),
-    CHA("Carisma", "CAR"),
+enum class Ability(val label: String, val short: String, val description: String) {
+    STR("Força", "FOR", "Potência física: Atletismo, ataques corpo a corpo e carga."),
+    DEX("Destreza", "DES", "Agilidade e reflexos: CA, iniciativa, ataques à distância e Furtividade."),
+    CON("Constituição", "CON", "Vigor: PV a cada nível e manter concentração em magias."),
+    INT("Inteligência", "INT", "Raciocínio e memória: conhecimento, Investigação e magia de mago e artífice."),
+    WIS("Sabedoria", "SAB", "Sentidos e intuição: Percepção e magia de clérigo, druida e patrulheiro."),
+    CHA("Carisma", "CAR", "Presença: convencer, enganar e magia de bardo, feiticeiro, bruxo e paladino."),
 }
 
 @Serializable
-enum class Skill(val label: String, val ability: Ability) {
-    ACROBATICS("Acrobacia", Ability.DEX),
-    ANIMAL_HANDLING("Adestrar Animais", Ability.WIS),
-    ARCANA("Arcanismo", Ability.INT),
-    ATHLETICS("Atletismo", Ability.STR),
-    PERFORMANCE("Atuação", Ability.CHA),
-    DECEPTION("Enganação", Ability.CHA),
-    STEALTH("Furtividade", Ability.DEX),
-    HISTORY("História", Ability.INT),
-    INTIMIDATION("Intimidação", Ability.CHA),
-    INSIGHT("Intuição", Ability.WIS),
-    INVESTIGATION("Investigação", Ability.INT),
-    MEDICINE("Medicina", Ability.WIS),
-    NATURE("Natureza", Ability.INT),
-    PERCEPTION("Percepção", Ability.WIS),
-    PERSUASION("Persuasão", Ability.CHA),
-    SLEIGHT_OF_HAND("Prestidigitação", Ability.DEX),
-    RELIGION("Religião", Ability.INT),
-    SURVIVAL("Sobrevivência", Ability.WIS),
+enum class Skill(val label: String, val ability: Ability, val description: String) {
+    ACROBATICS("Acrobacia", Ability.DEX, "Equilíbrio, cambalhotas e manobras ágeis."),
+    ANIMAL_HANDLING("Adestrar Animais", Ability.WIS, "Acalmar, conduzir ou entender animais."),
+    ARCANA("Arcanismo", Ability.INT, "Saber sobre magia, planos e criaturas mágicas."),
+    ATHLETICS("Atletismo", Ability.STR, "Escalar, nadar, saltar, agarrar e empurrar."),
+    PERFORMANCE("Atuação", Ability.CHA, "Entreter com música, dança ou teatro."),
+    DECEPTION("Enganação", Ability.CHA, "Mentir, blefar e esconder intenções."),
+    STEALTH("Furtividade", Ability.DEX, "Mover-se sem ser visto ou ouvido."),
+    HISTORY("História", Ability.INT, "Lembrar eventos, reinos, guerras e lendas."),
+    INTIMIDATION("Intimidação", Ability.CHA, "Influenciar alguém com ameaças."),
+    INSIGHT("Intuição", Ability.WIS, "Perceber intenções reais e mentiras."),
+    INVESTIGATION("Investigação", Ability.INT, "Deduzir a partir de pistas e achar o que está escondido."),
+    MEDICINE("Medicina", Ability.WIS, "Estabilizar feridos e diagnosticar doenças."),
+    NATURE("Natureza", Ability.INT, "Terrenos, plantas, animais e clima."),
+    PERCEPTION("Percepção", Ability.WIS, "Notar coisas com os sentidos: emboscadas, sons, detalhes."),
+    PERSUASION("Persuasão", Ability.CHA, "Convencer com diplomacia e boa conversa."),
+    SLEIGHT_OF_HAND("Prestidigitação", Ability.DEX, "Truques de mão, bater carteiras, esconder objetos."),
+    RELIGION("Religião", Ability.INT, "Deuses, ritos, cultos e símbolos sagrados."),
+    SURVIVAL("Sobrevivência", Ability.WIS, "Rastrear, caçar, se orientar e prever o tempo."),
 }
 
 @Serializable

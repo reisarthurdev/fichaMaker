@@ -41,6 +41,7 @@ import com.reisarthurdev.fichamaker.data.model.Character
 import com.reisarthurdev.fichamaker.data.model.Skill
 import com.reisarthurdev.fichamaker.data.rules.CharacterStats
 import com.reisarthurdev.fichamaker.data.rules.Rules
+import com.reisarthurdev.fichamaker.ui.components.HelpText
 import com.reisarthurdev.fichamaker.ui.components.SectionCard
 import com.reisarthurdev.fichamaker.ui.components.TabColumn
 
@@ -55,11 +56,16 @@ fun AbilitiesTab(
     val cls = stats.dndClass
     TabColumn(modifier) {
         SectionCard("Gerar atributos") {
-            Text(
-                "Valores base, sem bônus racial (a raça é somada sozinha). " +
-                    "Prioridade de ${cls.name}: ${cls.abilityPriority.joinToString(" > ") { it.short }}.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            HelpText(
+                "Os seis atributos medem o que o personagem faz bem. O número grande é o valor total; " +
+                    "o modificador (ex.: +2) é o que você soma nas rolagens. Aqui você ajusta o valor base, " +
+                    "sem a raça, que é somada sozinha.",
+            )
+            HelpText(
+                "Array padrão: usa 15, 14, 13, 12, 10, 8. Rolar: 4d6 descartando o menor, seis vezes. " +
+                    "Compra de pontos: começa tudo em 8 e você tem 27 pontos (máx. 15 antes da raça). " +
+                    "Os dois primeiros distribuem na prioridade de ${cls.name}: " +
+                    "${cls.abilityPriority.joinToString(" > ") { it.short }}.",
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(onClick = {
@@ -107,6 +113,11 @@ fun AbilitiesTab(
         }
 
         SectionCard("Testes de resistência") {
+            HelpText(
+                "Rolagem para resistir a perigos (veneno, magia, armadilha): d20 + modificador, " +
+                    "+ proficiência nos marcados. ${cls.name} é proficiente em " +
+                    "${cls.savingThrows.joinToString(" e ") { it.label }}.",
+            )
             Ability.entries.forEach { ability ->
                 val proficient = ability in cls.savingThrows
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -124,6 +135,10 @@ fun AbilitiesTab(
 
         SectionCard("Perícias") {
             val options = cls.skillOptions
+            HelpText(
+                "Teste de perícia = d20 + modificador do atributo + proficiência (se marcada). " +
+                    "O mestre pede quando o resultado é incerto.",
+            )
             Text(
                 if (options.isEmpty()) {
                     "${cls.name} escolhe ${cls.skillChoices} perícias quaisquer (${stats.classSkillsChosen}/${cls.skillChoices})."
@@ -163,6 +178,7 @@ fun AbilitiesTab(
                 style = MaterialTheme.typography.titleSmall,
                 modifier = Modifier.padding(top = 4.dp),
             )
+            HelpText("10 + Percepção. O mestre usa para saber se você nota algo sem rolar.")
         }
     }
 }
@@ -187,6 +203,11 @@ private fun AbilityCard(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(ability.label, style = MaterialTheme.typography.labelLarge)
+            HelpText(
+                ability.description,
+                modifier = Modifier.padding(horizontal = 8.dp),
+                textAlign = TextAlign.Center,
+            )
             Text("$total", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
             Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(50)) {
                 Text(
@@ -237,6 +258,7 @@ private fun SkillRow(
         )
         Column(Modifier.weight(1f)) {
             Text(skill.label, style = MaterialTheme.typography.bodyLarge)
+            HelpText(skill.description)
             val tags = listOfNotNull(skill.ability.short, granted, "classe".takeIf { isClassOption && granted == null })
             Text(
                 tags.joinToString(" • "),

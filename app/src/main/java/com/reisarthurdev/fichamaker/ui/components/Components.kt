@@ -196,6 +196,22 @@ fun TextAreaField(value: String, onValueChange: (String) -> Unit, label: String,
     )
 }
 
+/** Explicação curta exibida embaixo de um campo ou seção. */
+@Composable
+fun HelpText(text: String, modifier: Modifier = Modifier, textAlign: TextAlign? = null) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = textAlign,
+        modifier = modifier,
+    )
+}
+
+/**
+ * Menu de seleção. Se [optionDescription] devolver texto, ele aparece embaixo do nome
+ * de cada opção, para a pessoa entender o que está escolhendo antes de escolher.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun <T> DropdownField(
@@ -205,6 +221,7 @@ fun <T> DropdownField(
     optionLabel: (T) -> String,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
+    optionDescription: ((T) -> String?)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }, modifier = modifier) {
@@ -222,7 +239,17 @@ fun <T> DropdownField(
         ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { option ->
                 DropdownMenuItem(
-                    text = { Text(optionLabel(option)) },
+                    text = {
+                        val description = optionDescription?.invoke(option)
+                        if (description.isNullOrBlank()) {
+                            Text(optionLabel(option))
+                        } else {
+                            Column(Modifier.padding(vertical = 6.dp)) {
+                                Text(optionLabel(option))
+                                HelpText(description)
+                            }
+                        }
+                    },
                     onClick = {
                         onSelect(option)
                         expanded = false

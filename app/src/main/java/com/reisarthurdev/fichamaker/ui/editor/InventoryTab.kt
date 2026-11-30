@@ -65,6 +65,7 @@ import com.reisarthurdev.fichamaker.data.rules.ItemCatalog
 import com.reisarthurdev.fichamaker.data.rules.ItemCategory
 import com.reisarthurdev.fichamaker.data.rules.ResolvedEntry
 import com.reisarthurdev.fichamaker.data.rules.formatKg
+import com.reisarthurdev.fichamaker.ui.components.HelpText
 import com.reisarthurdev.fichamaker.ui.components.IntField
 import com.reisarthurdev.fichamaker.ui.components.SectionCard
 import com.reisarthurdev.fichamaker.ui.components.Stepper
@@ -92,6 +93,7 @@ fun InventoryTab(
     TabColumn(modifier) {
         SectionCard("Moedas") {
             CoinsRow(character.coins) { coins -> onUpdate { it.copy(coins = coins) } }
+            HelpText("Cobre, prata, electro, ouro e platina. 1 PO = 10 PP = 100 PC; 1 PE = 5 PP; 1 PL = 10 PO.")
         }
 
         SectionCard("Carga") {
@@ -102,6 +104,7 @@ fun InventoryTab(
                 color = if (ratio > 1f) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
             )
             LinearProgressIndicator(progress = { ratio.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(8.dp))
+            HelpText("Peso de tudo no inventário. O limite é FOR × 7,5 kg; acima disso você não consegue carregar.")
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -114,6 +117,11 @@ fun InventoryTab(
                 Text("Equip. inicial", Modifier.padding(start = 8.dp))
             }
         }
+
+        HelpText(
+            "Toque em Equipar nas armas, armaduras e escudo que estiver usando: a CA e os ataques da aba Combate " +
+                "são calculados a partir deles. \"Equip. inicial\" adiciona o kit padrão da classe.",
+        )
 
         if (stats.inventory.isEmpty()) {
             Text(
@@ -143,6 +151,7 @@ fun InventoryTab(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            HelpText("Proficiência significa que você soma o bônus de proficiência ao usar aquilo. Sem ela, armaduras dão desvantagem e armas não somam o bônus.")
             TextAreaField(
                 value = character.proficienciesText,
                 onValueChange = { v -> onUpdate { it.copy(proficienciesText = v) } },

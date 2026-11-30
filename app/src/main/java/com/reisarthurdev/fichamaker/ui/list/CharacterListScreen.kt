@@ -32,13 +32,13 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -89,12 +89,13 @@ fun CharacterListScreen(
 ) {
     val characters by viewModel.characters.collectAsStateWithLifecycle()
     var pendingDelete by remember { mutableStateOf<Character?>(null) }
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    // Barra pequena: título no canto superior esquerdo; só muda de cor ao rolar a lista.
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(title = { Text("Minhas fichas") }, scrollBehavior = scrollBehavior)
+            TopAppBar(title = { Text("Fichas") }, scrollBehavior = scrollBehavior)
         },
         floatingActionButton = {
             FloatingActionButton(onClick = onCreate) {

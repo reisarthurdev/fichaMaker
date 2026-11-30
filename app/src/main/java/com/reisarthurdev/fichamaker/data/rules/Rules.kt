@@ -55,6 +55,10 @@ object Rules {
             CasterType.FULL -> fullCasterSlots[lvl - 1]
             // Meio-conjurador tem os espaços de um conjurador completo com metade do nível (arredondado pra cima).
             CasterType.HALF -> if (lvl < 2) emptyList() else fullCasterSlots[(lvl + 1) / 2 - 1]
+            // Artífice: mesma conta, mas já conjura no 1º nível.
+            CasterType.ARTIFICER -> fullCasterSlots[(lvl + 1) / 2 - 1]
+            // Conjurador de 1/3 (Cavaleiro Arcano, Trapaceiro Arcano): conjurador completo com 1/3 do nível, a partir do 3º.
+            CasterType.THIRD -> if (lvl < 3) emptyList() else fullCasterSlots[(lvl + 2) / 3 - 1]
             CasterType.PACT -> {
                 val count = when {
                     lvl >= 17 -> 4

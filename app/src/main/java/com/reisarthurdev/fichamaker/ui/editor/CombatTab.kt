@@ -32,6 +32,7 @@ import com.reisarthurdev.fichamaker.data.model.Character
 import com.reisarthurdev.fichamaker.data.rules.CharacterStats
 import com.reisarthurdev.fichamaker.data.rules.Rules
 import com.reisarthurdev.fichamaker.data.rules.formatMeters
+import com.reisarthurdev.fichamaker.ui.components.HelpText
 import com.reisarthurdev.fichamaker.ui.components.IntField
 import com.reisarthurdev.fichamaker.ui.components.LabeledRow
 import com.reisarthurdev.fichamaker.ui.components.SectionCard
@@ -59,16 +60,20 @@ fun CombatTab(
             StatTile("Percepção passiva", "${stats.passivePerception}", Icons.Filled.Visibility, Modifier.weight(1f))
             StatTile("Dado de vida", "d${stats.hitDie}", Icons.Filled.Casino, Modifier.weight(1f))
         }
-        Text(
-            "CA: ${stats.armorDescription}. Equipe armadura e escudo no Inventário.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        HelpText(
+            "Classe de Armadura (${stats.armorDescription}): o número que o inimigo precisa tirar pra te acertar. " +
+                "Vem da armadura e escudo equipados no Inventário.\n" +
+                "Iniciativa: modificador de DES, somado ao d20 que define a ordem dos turnos.\n" +
+                "Deslocamento: quanto você anda por turno.\n" +
+                "Proficiência: bônus somado em tudo em que você é treinado; cresce com o nível.\n" +
+                "Dado de vida: o dado de PV da classe, usado também para curar no descanso curto.",
         )
 
         FilledTonalButton(onClick = onLongRest, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Filled.Bedtime, contentDescription = null, modifier = Modifier.size(18.dp))
             Text("Descanso longo", Modifier.padding(start = 8.dp))
         }
+        HelpText("8 horas de descanso: PV cheios, espaços de magia de volta e metade dos dados de vida recuperados.")
 
         SectionCard("Pontos de vida") {
             Text(
@@ -80,6 +85,7 @@ fun CombatTab(
                 progress = { stats.currentHp.toFloat() / stats.maxHp },
                 modifier = Modifier.fillMaxWidth().height(8.dp),
             )
+            HelpText("Pontos de vida: ao chegar a 0 você cai inconsciente. PV temporários são gastos primeiro e não somam com cura.")
             LabeledRow("PV atuais") {
                 Stepper(stats.currentHp, { v -> onUpdate { it.copy(currentHp = v) } }, 0..stats.maxHp)
             }
@@ -115,14 +121,23 @@ fun CombatTab(
             LabeledRow("Usados de ${stats.level}d${stats.hitDie}") {
                 Stepper(character.hitDiceUsed, { v -> onUpdate { it.copy(hitDiceUsed = v) } }, 0..stats.level)
             }
+            HelpText("No descanso curto (1 hora), gaste dados: role cada um, some CON e recupere esse tanto de PV.")
         }
 
         SectionCard("Testes contra a morte") {
             DeathSaveRow("Sucessos", character.deathSuccesses) { v -> onUpdate { it.copy(deathSuccesses = v) } }
             DeathSaveRow("Fracassos", character.deathFailures) { v -> onUpdate { it.copy(deathFailures = v) } }
+            HelpText(
+                "Com 0 PV, role um d20 por turno: 10 ou mais é sucesso. 3 sucessos estabiliza, 3 fracassos morre. " +
+                    "Tirar 1 conta 2 fracassos; tirar 20 volta com 1 PV.",
+            )
         }
 
         SectionCard("Ataques") {
+            HelpText(
+                "Número grande: bônus de ataque (d20 + isso contra a CA do alvo). Dano: dado da arma + modificador. " +
+                    "Acuidade usa o maior entre FOR e DES; armas à distância usam DES.",
+            )
             if (stats.attacks.isEmpty()) {
                 Text(
                     "Nenhuma arma equipada. Adicione e equipe armas no Inventário.",
@@ -154,6 +169,7 @@ fun CombatTab(
 
         if (stats.classResources.isNotEmpty()) {
             SectionCard("Recursos de ${stats.dndClass.name}") {
+                HelpText("Usos e valores das habilidades da classe no seu nível atual.")
                 stats.classResources.forEach { (label, value) ->
                     LabeledRow(label) { Text(value, style = MaterialTheme.typography.titleSmall) }
                 }
@@ -161,16 +177,25 @@ fun CombatTab(
         }
 
         SectionCard("Características (até o nível ${stats.level})") {
-            stats.unlockedFeatures.forEach { (lvl, name) ->
+            HelpText("Habilidades que a classe já liberou. As próximas aparecem ao subir de nível.")
+            stats.unlockedFeatures.forEach { feature ->
                 Row {
                     Text(
-                        "Nv $lvl",
+                        "Nv ${feature.level}",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(end = 12.dp),
+                        modifier = Modifier.padding(end = 12.dp, top = 2.dp),
                     )
-                    Text(name, style = MaterialTheme.typography.bodyMedium)
+                    Column {
+                        Text(feature.name, style = MaterialTheme.typography.titleSmall)
+                        HelpText(feature.description)
+                    }
                 }
+            }
+            stats.subclass?.let { subclass ->
+                HorizontalDivider()
+                Text(subclass.name, style = MaterialTheme.typography.titleSmall)
+                HelpText(subclass.description)
             }
             HorizontalDivider()
             Text(
@@ -184,6 +209,7 @@ fun CombatTab(
             onValueChange = { v -> onUpdate { it.copy(acBonus = v) } },
             label = "Bônus extra de CA (itens mágicos, estilo de luta...)",
             range = -10..20,
+            supportingText = "Somado à CA calculada. Ex.: estilo Defesa (+1), anel de proteção (+1).",
             modifier = Modifier.fillMaxWidth(),
         )
         TextAreaField(
@@ -191,6 +217,7 @@ fun CombatTab(
             onValueChange = { v -> onUpdate { it.copy(featuresText = v) } },
             label = "Talentos e outras características",
         )
+        HelpText("Anote talentos, dádivas, itens especiais ou qualquer habilidade que não esteja listada acima.")
     }
 }
 

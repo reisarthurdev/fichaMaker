@@ -161,10 +161,38 @@ class CharacterStats(val character: Character) {
 
     // ---------- Magia ----------
 
-    val spellcasting: SpellcastingInfo? = dndClass.spellAbility?.let { ability ->
+    /** Subclasse escolhida, se for uma da lista oficial (texto livre fica null). */
+    val subclass: Subclass? = dndClass.subclassNamed(character.subclass)
+
+    /** De onde vem a magia: da classe ou, se ela não conjura, de uma subclasse conjuradora (1/3). */
+    private val casterType: CasterType
+    private val castingAbility: Ability?
+
+    init {
+        val subclassAbility = subclass?.thirdCasterAbility
+        when {
+            dndClass.casterType != CasterType.NONE -> {
+                casterType = dndClass.casterType
+                castingAbility = dndClass.spellAbility
+            }
+            subclassAbility != null -> {
+                casterType = CasterType.THIRD
+                castingAbility = subclassAbility
+            }
+            else -> {
+                casterType = CasterType.NONE
+                castingAbility = null
+            }
+        }
+    }
+
+    val isPactCaster: Boolean get() = casterType == CasterType.PACT
+
+    val spellcasting: SpellcastingInfo? = castingAbility?.let { ability ->
         val m = mod(ability)
         val prepared = if (dndClass.preparesSpells) {
-            val casterLevel = if (dndClass.casterType == CasterType.HALF) level / 2 else level
+            // Meio-conjuradores (paladino, artífice) somam metade do nível.
+            val casterLevel = if (casterType == CasterType.HALF || casterType == CasterType.ARTIFICER) level / 2 else level
             maxOf(1, m + casterLevel)
         } else {
             null
@@ -172,11 +200,11 @@ class CharacterStats(val character: Character) {
         SpellcastingInfo(ability, 8 + proficiency + m, proficiency + m, prepared)
     }
 
-    val spellSlots: List<Int> = Rules.spellSlots(dndClass.casterType, level)
+    val spellSlots: List<Int> = Rules.spellSlots(casterType, level)
 
     // ---------- Progressão ----------
 
-    val unlockedFeatures: List<Pair<Int, String>> = dndClass.featuresUpTo(level)
+    val unlockedFeatures: List<Feature> = dndClass.featuresUpTo(level)
 
     val levelFromXp: Int = Rules.levelForXp(character.experience)
 
@@ -256,6 +284,12 @@ class CharacterStats(val character: Character) {
                 add("Invocações conhecidas" to "$invocations")
             }
             "wizard" -> add("Recuperação Arcana" to "${(level + 1) / 2} níveis de espaço")
+            "artificer" -> if (level >= 2) {
+                val tier = minOf(4, (level - 2) / 4) // sobe nos níveis 6, 10, 14 e 18
+                add("Infusões conhecidas" to "${4 + 2 * tier}")
+                add("Itens infundidos ao mesmo tempo" to "${2 + tier}")
+                if (level >= 7) add("Lampejo de Gênio" to "${maxOf(1, mod(Ability.INT))}× por descanso longo")
+            }
         }
     }
 }

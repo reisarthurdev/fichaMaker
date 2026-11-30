@@ -1,4 +1,4 @@
-# FichaMaker
+# fichamaker
 
 App Android de fichas de personagem de D&D 5e, 100% offline, em Material You (cores do papel de parede no Android 12+).
 
@@ -6,10 +6,11 @@ App Android de fichas de personagem de D&D 5e, 100% offline, em Material You (co
 
 ## O que tem
 
+- Explicação curta embaixo de cada campo, classe, subclasse, característica e regra de magia.
 - Lista de fichas com foto, raça, classe, nível, PV e CA. Botão + cria uma ficha nova.
 - Ficha em abas: **Básico**, **Atributos**, **Combate**, **Inventário**, **Magias**, **História**.
 - Foto de perfil pelo seletor de fotos do Android (sem permissão de armazenamento, sem internet).
-- 12 classes, 14 raças/sub-raças e 14 antecedentes do SRD 5.1, com:
+- 13 classes oficiais (as 12 do Livro do Jogador + Artífice) com todas as subclasses oficiais, 14 raças/sub-raças e 14 antecedentes, com:
   - testes de resistência, perícias de classe, dado de vida e PV médio automáticos;
   - array padrão / rolagem 4d6 distribuídos pela prioridade de atributos da classe;
   - características por nível e recursos (fúrias, ki, ataque furtivo, pontos de feitiçaria...);

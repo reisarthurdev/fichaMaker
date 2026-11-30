@@ -41,18 +41,18 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease -PversionCode=${{ github.run_number }} --stacktrace
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk dist/FichaMaker-v1.0.${{ github.run_number }}.apk
+          cp app/build/outputs/apk/release/app-release.apk dist/fichamaker-v1.0.${{ github.run_number }}.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: FichaMaker-v1.0.${{ github.run_number }}
+          name: fichamaker-v1.0.${{ github.run_number }}
           path: dist/*.apk
 
       - name: Publicar release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
-          name: FichaMaker v1.0.${{ github.run_number }}
+          name: fichamaker v1.0.${{ github.run_number }}
           body: |
             APK compilado automaticamente a partir de ${{ github.sha }}.
             Baixe o arquivo .apk abaixo e instale no Android (9 ou superior).

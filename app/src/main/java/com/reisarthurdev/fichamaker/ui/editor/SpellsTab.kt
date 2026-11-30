@@ -38,10 +38,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.reisarthurdev.fichamaker.data.model.Character
 import com.reisarthurdev.fichamaker.data.model.SpellEntry
-import com.reisarthurdev.fichamaker.data.rules.CasterType
 import com.reisarthurdev.fichamaker.data.rules.CharacterStats
 import com.reisarthurdev.fichamaker.data.rules.Rules
 import com.reisarthurdev.fichamaker.ui.components.DropdownField
+import com.reisarthurdev.fichamaker.ui.components.HelpText
 import com.reisarthurdev.fichamaker.ui.components.SectionCard
 import com.reisarthurdev.fichamaker.ui.components.StatTile
 import com.reisarthurdev.fichamaker.ui.components.TabColumn
@@ -74,6 +74,15 @@ fun SpellsTab(
                 StatTile("CD de resistência", "${casting.saveDc}", Icons.Filled.AutoAwesome, Modifier.weight(1f))
                 StatTile("Ataque mágico", Rules.formatModifier(casting.attackBonus), Icons.Filled.GpsFixed, Modifier.weight(1f))
             }
+            HelpText(
+                "Atributo: o que move sua magia (${casting.ability.label}). " +
+                    "CD: número que o alvo precisa igualar na resistência pra evitar o efeito (8 + proficiência + modificador). " +
+                    "Ataque mágico: somado ao d20 em magias que pedem jogada de ataque.",
+            )
+            val note = stats.dndClass.castingNote.ifBlank {
+                "Sua subclasse conhece algumas magias de mago, escolhidas principalmente de escolas específicas."
+            }
+            HelpText(note)
             casting.preparedLimit?.let { limit ->
                 val prepared = character.spells.count { it.level > 0 && it.prepared }
                 Text(
@@ -81,21 +90,22 @@ fun SpellsTab(
                     style = MaterialTheme.typography.titleSmall,
                     color = if (prepared > limit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                 )
+                HelpText("Marque as magias preparadas hoje na lista abaixo. Truques não contam.")
             }
         }
 
         if (stats.spellSlots.any { it > 0 }) {
-            val pact = stats.dndClass.casterType == CasterType.PACT
+            val pact = stats.isPactCaster
             SectionCard(
                 title = if (pact) "Espaços de Magia de Pacto" else "Espaços de magia",
                 action = {
                     TextButton(onClick = { onUpdate { it.copy(slotsUsed = List(9) { 0 }) } }) { Text("Restaurar") }
                 },
             ) {
-                Text(
-                    "Toque para marcar um espaço como gasto.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                HelpText(
+                    "Cada magia de 1º círculo ou mais gasta um espaço do mesmo círculo ou maior (em maior, costuma ficar mais forte). " +
+                        (if (pact) "Os de pacto voltam em descanso curto. " else "Voltam no descanso longo. ") +
+                        "Toque num círculo cheio para marcar como gasto.",
                 )
                 stats.spellSlots.forEachIndexed { index, total ->
                     if (total > 0) {
@@ -130,6 +140,10 @@ fun SpellsTab(
             }
         }
 
+        HelpText(
+            "Truques podem ser conjurados à vontade, sem gastar espaço. Registre aqui as magias que o personagem " +
+                "conhece ou tem no grimório, com notas de alcance, dano e componentes.",
+        )
         Button(onClick = { showAddDialog = true }, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
             Text("Adicionar magia", Modifier.padding(start = 8.dp))
