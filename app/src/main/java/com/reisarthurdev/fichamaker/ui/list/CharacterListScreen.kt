@@ -106,6 +106,7 @@ import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.key
+import androidx.compose.ui.platform.LocalConfiguration
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -537,10 +538,14 @@ private fun PickCharacterDialog(
     )
 }
 
-/** Menu lateral, com a largura padrão do Material 3 (até 360 dp), igual ao app mirr. */
+/**
+ * Menu lateral: 80% da largura da tela (com teto de 360 dp em telas grandes), deixando uma
+ * faixa da lista visível à direita, como no app mirr.
+ */
 @Composable
 private fun AppDrawer(onFichas: () -> Unit, onSettings: () -> Unit) {
-    ModalDrawerSheet {
+    val width = (LocalConfiguration.current.screenWidthDp * 0.8f).dp.coerceAtMost(360.dp)
+    ModalDrawerSheet(Modifier.width(width)) {
         Text(
             "fichamaker",
             style = MaterialTheme.typography.headlineSmall,
