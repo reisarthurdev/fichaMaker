@@ -397,3 +397,26 @@ private fun packs() = listOf(
         "mochila, livro de conhecimento, tinta, caneta-tinteiro, 10 folhas de pergaminho, saquinho de areia e faca pequena",
     ),
 )
+
+/**
+ * Busca tolerante do catálogo: ignora maiúsculas, acentos e espaços estranhos do teclado
+ * (espaço não separável, caracteres invisíveis), e exige que cada palavra digitada apareça
+ * no nome, na categoria ou na descrição. "ferramentas de" e "Ferramentas dê" acham o mesmo.
+ */
+fun Item.matches(query: String): Boolean {
+    val words = normalizeForSearch(query).split(' ').filter { it.isNotEmpty() }
+    if (words.isEmpty()) return true
+    val haystack = normalizeForSearch("$name ${category.label} $description")
+    return words.all { it in haystack }
+}
+
+private val combiningMarks = Regex("\\p{Mn}+")
+private val anyWhitespace = Regex("[\\s\\u00A0\\u2007\\u202F]+")
+
+fun normalizeForSearch(text: String): String =
+    java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD)
+        .replace(combiningMarks, "")
+        .filterNot { Character.getType(it) == Character.FORMAT.toInt() }
+        .replace(anyWhitespace, " ")
+        .trim()
+        .lowercase()

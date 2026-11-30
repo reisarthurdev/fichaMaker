@@ -123,8 +123,6 @@ data class Character(
     val proficienciesText: String = "",
     /** Idiomas escolhidos (além dos que a raça já dá). */
     val languages: Set<String> = emptySet(),
-    /** Ferramentas, instrumentos, jogos e veículos escolhidos (além dos fixos de classe/antecedente). */
-    val tools: Set<String> = emptySet(),
     val personalityTraits: String = "",
     val ideals: String = "",
     val bonds: String = "",

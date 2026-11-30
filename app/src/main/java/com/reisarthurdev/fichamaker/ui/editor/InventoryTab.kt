@@ -1,5 +1,10 @@
 package com.reisarthurdev.fichamaker.ui.editor
 
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.ui.text.input.ImeAction
+import com.reisarthurdev.fichamaker.data.rules.matches
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.verticalScroll
@@ -8,7 +13,6 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.InputChip
 import androidx.compose.ui.text.style.TextAlign
 import com.reisarthurdev.fichamaker.data.rules.Languages
-import com.reisarthurdev.fichamaker.data.rules.ToolProficiencies
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -115,60 +119,59 @@ fun InventoryTab(
             HelpText("Peso de tudo no inventário. O limite é FOR × 7,5 kg; acima disso você não consegue carregar.")
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { showCatalog = true }, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text("Adicionar item", Modifier.padding(start = 8.dp))
-            }
-            // Liberado só enquanto faltar algum item do kit da classe.
-            OutlinedButton(
-                onClick = onAddStartingEquipment,
-                enabled = stats.missingStartingEquipment.isNotEmpty(),
-                modifier = Modifier.weight(1f),
-            ) {
-                Icon(Icons.Filled.Inventory2, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text("Equip. inicial", Modifier.padding(start = 8.dp))
-            }
-        }
-
-        if (stats.inventory.isEmpty()) {
-            Text(
-                "Inventário vazio.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-
-        // Equipados primeiro, depois por categoria e nome. Cada linha tem chave própria e anima a
-        // mudança de posição: ao equipar, o item desliza para cima; ao desequipar, desce.
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            stats.inventory
-                .sortedWith(compareBy({ !it.entry.equipped }, { it.item?.category?.ordinal ?: Int.MAX_VALUE }, { it.name }))
-                .forEach { resolved ->
-                    key(resolved.entry.id) {
-                        InventoryRow(
-                            modifier = Modifier.animatePlacement(),
-                            resolved = resolved,
-                            canEquip = resolved.item?.let(stats::canEquip) == true,
-                            onQuantityChange = { q -> updateEntry(resolved.entry.id) { it.copy(quantity = q) } },
-                            onToggleEquip = { updateEntry(resolved.entry.id) { it.copy(equipped = !it.equipped) } },
-                            onEdit = if (resolved.item == null) ({ editingCustom = resolved.entry }) else null,
-                            onDelete = { pendingRemoval = resolved },
-                        )
-                    }
+        // Seção de itens num tom mais claro que as outras, para destacar o que mais se mexe.
+        SectionCard("Itens", containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { showCatalog = true }, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text("Adicionar item", Modifier.padding(start = 8.dp))
                 }
+                // Liberado só enquanto faltar algum item do kit da classe.
+                OutlinedButton(
+                    onClick = onAddStartingEquipment,
+                    enabled = stats.missingStartingEquipment.isNotEmpty(),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(Icons.Filled.Inventory2, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text("Equip. inicial", Modifier.padding(start = 8.dp))
+                }
+            }
+
+            if (stats.inventory.isEmpty()) {
+                Text(
+                    "Inventário vazio.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            // Equipados primeiro, depois por categoria e nome. Cada linha tem chave própria e anima a
+            // mudança de posição: ao equipar, o item desliza para cima; ao desequipar, desce.
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                stats.inventory
+                    .sortedWith(compareBy({ !it.entry.equipped }, { it.item?.category?.ordinal ?: Int.MAX_VALUE }, { it.name }))
+                    .forEach { resolved ->
+                        key(resolved.entry.id) {
+                            InventoryRow(
+                                modifier = Modifier.animatePlacement(),
+                                resolved = resolved,
+                                canEquip = resolved.item?.let(stats::canEquip) == true,
+                                onQuantityChange = { q -> updateEntry(resolved.entry.id) { it.copy(quantity = q) } },
+                                onToggleEquip = { updateEntry(resolved.entry.id) { it.copy(equipped = !it.equipped) } },
+                                onEdit = if (resolved.item == null) ({ editingCustom = resolved.entry }) else null,
+                                onDelete = { pendingRemoval = resolved },
+                            )
+                        }
+                    }
+            }
         }
 
         SectionCard("Proficiências e idiomas") {
-            Text(
-                "Armaduras: ${stats.dndClass.armorText}\nArmas: ${stats.dndClass.weaponText}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            ClassProficiencies(stats)
             HelpText("Proficiência significa que você soma o bônus de proficiência ao usar aquilo. Sem ela, armaduras dão desvantagem e armas não somam o bônus.")
-            LanguagesAndTools(character, stats, onUpdate)
+            LanguagesSection(stats, onUpdate)
             TextAreaField(
                 value = character.proficienciesText,
                 onValueChange = { v -> onUpdate { it.copy(proficienciesText = v) } },
@@ -301,7 +304,7 @@ private fun InventoryRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun ItemCatalogDialog(onAdd: (Item) -> Unit, onCustom: () -> Unit, onDismiss: () -> Unit) {
     var query by remember { mutableStateOf("") }
@@ -310,13 +313,15 @@ private fun ItemCatalogDialog(onAdd: (Item) -> Unit, onCustom: () -> Unit, onDis
     // Mostrado no próprio item: não depende de notificação, que ficava cortada no rodapé do diálogo.
     val added = remember { mutableStateMapOf<String, Int>() }
     val results = remember(query, category) {
-        val q = query.trim()
-        ItemCatalog.all.filter { item ->
-            (category == null || item.category == category) && (q.isEmpty() || item.name.contains(q, ignoreCase = true))
-        }
+        ItemCatalog.all.filter { item -> (category == null || item.category == category) && item.matches(query) }
     }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        // Borda a borda: os insets das barras do sistema chegam ao Scaffold, então o último item
+        // não fica escondido atrás da barra de navegação.
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             topBar = {
@@ -338,19 +343,31 @@ private fun ItemCatalogDialog(onAdd: (Item) -> Unit, onCustom: () -> Unit, onDis
                         IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, contentDescription = "Fechar") }
                     },
                     actions = {
-                        TextButton(onClick = {
-                            onDismiss()
-                            onCustom()
-                        }) { Text("Personalizado") }
+                        FilledTonalButton(
+                            onClick = {
+                                onDismiss()
+                                onCustom()
+                            },
+                            modifier = Modifier.padding(end = 8.dp),
+                        ) {
+                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Text("Personalizado", Modifier.padding(start = 8.dp))
+                        }
                     },
                 )
             },
         ) { padding ->
-            Column(Modifier.padding(padding)) {
+            Column(
+                Modifier
+                    .padding(padding)
+                    .consumeWindowInsets(padding)
+                    .imePadding(), // teclado aberto não cobre o fim da lista
+            ) {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text("Buscar (ex.: espada, corda, poção)") },
+                    // Sem autocorreção: ela trocava palavras ("de" → "dê") e a busca não achava nada.
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     singleLine = true,
                     modifier = Modifier
@@ -448,15 +465,34 @@ private fun CustomItemDialog(initial: InventoryEntry?, onConfirm: (InventoryEntr
     )
 }
 
+/** O que a classe já sabe usar, linha a linha; tipos que a classe não tem ("Nenhuma") ficam de fora. */
+@Composable
+private fun ClassProficiencies(stats: CharacterStats) {
+    val cls = stats.dndClass
+    val rows = listOf(
+        "Armaduras" to cls.armorText,
+        "Armas" to cls.weaponText,
+        "Ferramentas" to cls.toolText,
+        "Testes de resistência" to cls.savingThrows.joinToString(", ") { it.label },
+    ).filter { (_, value) -> value.isNotBlank() && value != "Nenhuma" }
+
+    Text("Proficiências de ${cls.name}", style = MaterialTheme.typography.titleSmall)
+    rows.forEach { (label, value) ->
+        Column {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Text(value, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
 /**
- * Idiomas e ferramentas como chips: os fixos (raça/classe) aparecem travados; os escolhidos
- * têm × para remover. Idiomas respeitam o limite da raça + antecedente; ferramentas são livres,
- * porque as escolhas variam muito entre classes e antecedentes (a dica mostra quantas cabem).
+ * Idiomas como chips: os fixos (raça/classe) aparecem travados; os escolhidos têm × para remover.
+ * O limite de escolhas é a soma dos extras da raça e do antecedente.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LanguagesAndTools(character: Character, stats: CharacterStats, onUpdate: (CharacterUpdate) -> Unit) {
-    var picking by remember { mutableStateOf<ProficiencyPicker?>(null) }
+private fun LanguagesSection(stats: CharacterStats, onUpdate: (CharacterUpdate) -> Unit) {
+    var picking by remember { mutableStateOf(false) }
 
     Text("Idiomas", style = MaterialTheme.typography.titleSmall)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -466,7 +502,7 @@ private fun LanguagesAndTools(character: Character, stats: CharacterStats, onUpd
         }
     }
     OutlinedButton(
-        onClick = { picking = ProficiencyPicker.LANGUAGE },
+        onClick = { picking = true },
         enabled = stats.canAddLanguage,
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -480,42 +516,16 @@ private fun LanguagesAndTools(character: Character, stats: CharacterStats, onUpd
         HelpText("Sua raça e antecedente não dão idiomas extras.")
     }
 
-    Text("Ferramentas e instrumentos", style = MaterialTheme.typography.titleSmall)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        stats.fixedTools.forEach { LockedChip(it) }
-        stats.chosenTools.forEach { tool ->
-            RemovableChip(tool) { onUpdate { it.copy(tools = it.tools - tool) } }
-        }
-    }
-    OutlinedButton(onClick = { picking = ProficiencyPicker.TOOL }, modifier = Modifier.fillMaxWidth()) {
-        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-        Text("Adicionar ferramenta", Modifier.padding(start = 8.dp))
-    }
-    HelpText(
-        "Classe: ${stats.dndClass.toolText}." +
-            stats.background.extra.takeIf { it.isNotBlank() }?.let { " Antecedente: $it." }.orEmpty(),
-    )
-
-    when (picking) {
-        ProficiencyPicker.LANGUAGE -> PickerDialog(
+    if (picking) {
+        PickerDialog(
             title = "Adicionar idioma",
             groups = listOf("Comuns" to Languages.standard, "Exóticos" to Languages.exotic),
             exclude = (stats.fixedLanguages + stats.chosenLanguages).toSet(),
             onPick = { language -> onUpdate { it.copy(languages = it.languages + language) } },
-            onDismiss = { picking = null },
+            onDismiss = { picking = false },
         )
-        ProficiencyPicker.TOOL -> PickerDialog(
-            title = "Adicionar ferramenta",
-            groups = ToolProficiencies.groups,
-            exclude = (stats.fixedTools + stats.chosenTools).toSet(),
-            onPick = { tool -> onUpdate { it.copy(tools = it.tools + tool) } },
-            onDismiss = { picking = null },
-        )
-        null -> Unit
     }
 }
-
-private enum class ProficiencyPicker { LANGUAGE, TOOL }
 
 /** Proficiência fixa (da raça ou da classe): mostrada, mas não removível. */
 @Composable
