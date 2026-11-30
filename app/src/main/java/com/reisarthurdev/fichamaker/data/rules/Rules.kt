@@ -7,6 +7,8 @@ object Rules {
     const val MAX_LEVEL = 20
     val standardArray = listOf(15, 14, 13, 12, 10, 8)
     const val POINT_BUY_BUDGET = 27
+    const val POINT_BUY_MIN = 8
+    const val POINT_BUY_MAX = 15
 
     private val xpTable = listOf(
         0, 300, 900, 2_700, 6_500, 14_000, 23_000, 34_000, 48_000, 64_000,
@@ -32,13 +34,11 @@ object Rules {
 
     fun xpForNextLevel(level: Int): Int? = xpTable.getOrNull(level)
 
-    private fun pointBuyCost(score: Int): Int? = when (score) {
+    fun pointBuyCost(score: Int): Int? = when (score) {
         8 -> 0; 9 -> 1; 10 -> 2; 11 -> 3; 12 -> 4; 13 -> 5; 14 -> 7; 15 -> 9
         else -> null
     }
 
-    /** Custo total em compra de pontos, ou null se algum valor está fora de 8..15. */
-    fun pointBuyTotal(scores: Collection<Int>): Int? = scores.sumOf { pointBuyCost(it) ?: return null }
 
     /** Atribui os valores (do maior para o menor) aos atributos na ordem de prioridade da classe. */
     fun distributeByPriority(values: List<Int>, priority: List<Ability>): Map<Ability, Int> =

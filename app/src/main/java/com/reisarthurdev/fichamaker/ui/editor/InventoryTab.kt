@@ -1,5 +1,14 @@
 package com.reisarthurdev.fichamaker.ui.editor
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.InputChip
+import androidx.compose.ui.text.style.TextAlign
+import com.reisarthurdev.fichamaker.data.rules.Languages
+import com.reisarthurdev.fichamaker.data.rules.ToolProficiencies
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -122,17 +131,13 @@ fun InventoryTab(
             }
         }
 
-        HelpText(
-            "Toque em Equipar nas armas, armaduras e escudo que estiver usando: a CA e os ataques da aba Combate " +
-                "são calculados a partir deles. \"Equip. inicial\" adiciona o kit padrão da classe uma vez; " +
-                "depois só repõe o que estiver faltando.",
-        )
-
         if (stats.inventory.isEmpty()) {
             Text(
-                "Inventário vazio. Use \"Equip. inicial\" para pegar o kit padrão de ${stats.dndClass.name}.",
+                "Inventário vazio.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
 
@@ -158,16 +163,16 @@ fun InventoryTab(
 
         SectionCard("Proficiências e idiomas") {
             Text(
-                "Armaduras: ${stats.dndClass.armorText}\nArmas: ${stats.dndClass.weaponText}\n" +
-                    "Ferramentas: ${stats.dndClass.toolText}\nIdiomas: ${stats.race.languages}",
+                "Armaduras: ${stats.dndClass.armorText}\nArmas: ${stats.dndClass.weaponText}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             HelpText("Proficiência significa que você soma o bônus de proficiência ao usar aquilo. Sem ela, armaduras dão desvantagem e armas não somam o bônus.")
+            LanguagesAndTools(character, stats, onUpdate)
             TextAreaField(
                 value = character.proficienciesText,
                 onValueChange = { v -> onUpdate { it.copy(proficienciesText = v) } },
-                label = "Outras proficiências e idiomas",
+                label = "Outras proficiências (homebrew, talentos...)",
             )
         }
     }
@@ -440,5 +445,139 @@ private fun CustomItemDialog(initial: InventoryEntry?, onConfirm: (InventoryEntr
             ) { Text(if (initial == null) "Adicionar" else "Salvar") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+    )
+}
+
+/**
+ * Idiomas e ferramentas como chips: os fixos (raça/classe) aparecem travados; os escolhidos
+ * têm × para remover. Idiomas respeitam o limite da raça + antecedente; ferramentas são livres,
+ * porque as escolhas variam muito entre classes e antecedentes (a dica mostra quantas cabem).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LanguagesAndTools(character: Character, stats: CharacterStats, onUpdate: (CharacterUpdate) -> Unit) {
+    var picking by remember { mutableStateOf<ProficiencyPicker?>(null) }
+
+    Text("Idiomas", style = MaterialTheme.typography.titleSmall)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        stats.fixedLanguages.forEach { LockedChip(it) }
+        stats.chosenLanguages.forEach { language ->
+            RemovableChip(language) { onUpdate { it.copy(languages = it.languages - language) } }
+        }
+    }
+    OutlinedButton(
+        onClick = { picking = ProficiencyPicker.LANGUAGE },
+        enabled = stats.canAddLanguage,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+        Text(
+            "Adicionar idioma (${stats.chosenLanguages.size}/${stats.languagePicksAllowed})",
+            Modifier.padding(start = 8.dp),
+        )
+    }
+    if (stats.languagePicksAllowed == 0) {
+        HelpText("Sua raça e antecedente não dão idiomas extras.")
+    }
+
+    Text("Ferramentas e instrumentos", style = MaterialTheme.typography.titleSmall)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        stats.fixedTools.forEach { LockedChip(it) }
+        stats.chosenTools.forEach { tool ->
+            RemovableChip(tool) { onUpdate { it.copy(tools = it.tools - tool) } }
+        }
+    }
+    OutlinedButton(onClick = { picking = ProficiencyPicker.TOOL }, modifier = Modifier.fillMaxWidth()) {
+        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+        Text("Adicionar ferramenta", Modifier.padding(start = 8.dp))
+    }
+    HelpText(
+        "Classe: ${stats.dndClass.toolText}." +
+            stats.background.extra.takeIf { it.isNotBlank() }?.let { " Antecedente: $it." }.orEmpty(),
+    )
+
+    when (picking) {
+        ProficiencyPicker.LANGUAGE -> PickerDialog(
+            title = "Adicionar idioma",
+            groups = listOf("Comuns" to Languages.standard, "Exóticos" to Languages.exotic),
+            exclude = (stats.fixedLanguages + stats.chosenLanguages).toSet(),
+            onPick = { language -> onUpdate { it.copy(languages = it.languages + language) } },
+            onDismiss = { picking = null },
+        )
+        ProficiencyPicker.TOOL -> PickerDialog(
+            title = "Adicionar ferramenta",
+            groups = ToolProficiencies.groups,
+            exclude = (stats.fixedTools + stats.chosenTools).toSet(),
+            onPick = { tool -> onUpdate { it.copy(tools = it.tools + tool) } },
+            onDismiss = { picking = null },
+        )
+        null -> Unit
+    }
+}
+
+private enum class ProficiencyPicker { LANGUAGE, TOOL }
+
+/** Proficiência fixa (da raça ou da classe): mostrada, mas não removível. */
+@Composable
+private fun LockedChip(label: String) {
+    AssistChip(
+        onClick = {},
+        enabled = false,
+        label = { Text(label) },
+        leadingIcon = { Icon(Icons.Filled.Lock, contentDescription = "Fixo", modifier = Modifier.size(16.dp)) },
+    )
+}
+
+@Composable
+private fun RemovableChip(label: String, onRemove: () -> Unit) {
+    InputChip(
+        selected = true,
+        onClick = onRemove,
+        label = { Text(label) },
+        trailingIcon = { Icon(Icons.Filled.Close, contentDescription = "Remover $label", modifier = Modifier.size(16.dp)) },
+    )
+}
+
+/** Lista agrupada; tocar numa opção adiciona e fecha. Já conhecidas não aparecem. */
+@Composable
+private fun PickerDialog(
+    title: String,
+    groups: List<Pair<String, List<String>>>,
+    exclude: Set<String>,
+    onPick: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                groups.forEach { (group, options) ->
+                    val available = options.filterNot { it in exclude }
+                    if (available.isNotEmpty()) {
+                        Text(
+                            group,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+                        )
+                        available.forEach { option ->
+                            Text(
+                                option,
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onPick(option)
+                                        onDismiss()
+                                    }
+                                    .padding(vertical = 10.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
     )
 }

@@ -3,6 +3,7 @@ package com.reisarthurdev.fichamaker.ui.editor
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.Circle
 import androidx.compose.material.icons.filled.Remove
@@ -79,24 +81,35 @@ fun AbilitiesTab(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(
                     onClick = {
-                        onUpdate { it.copy(baseScores = Rules.distributeByPriority(Rules.standardArray, cls.abilityPriority)) }
+                        onUpdate {
+                            it.copy(baseScores = Rules.distributeByPriority(Rules.standardArray, cls.abilityPriority), pointBuy = false)
+                        }
                     },
+                    contentPadding = PaddingValues(horizontal = 12.dp),
                     modifier = Modifier.weight(1f),
                 ) {
                     Icon(Icons.Filled.AutoFixHigh, contentDescription = null, modifier = Modifier.size(18.dp))
                     Text("Array padrão", Modifier.padding(start = 8.dp), maxLines = 1)
                 }
-                OutlinedButton(
-                    onClick = { onUpdate { it.copy(baseScores = Ability.entries.associateWith { 8 }) } },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text("Compra de pontos", maxLines = 1)
+                // Preenchido enquanto o modo de compra de pontos está ativo; contornado quando não.
+                val startPointBuy = {
+                    onUpdate { it.copy(baseScores = Ability.entries.associateWith { Rules.POINT_BUY_MIN }, pointBuy = true) }
+                }
+                val pointBuyPadding = PaddingValues(horizontal = 12.dp)
+                if (character.pointBuy) {
+                    FilledTonalButton(onClick = startPointBuy, modifier = Modifier.weight(1f), contentPadding = pointBuyPadding) {
+                        PointBuyLabel()
+                    }
+                } else {
+                    OutlinedButton(onClick = startPointBuy, modifier = Modifier.weight(1f), contentPadding = pointBuyPadding) {
+                        PointBuyLabel()
+                    }
                 }
             }
             OutlinedButton(
                 onClick = {
                     val rolls = List(6) { Rules.roll4d6DropLowest() }
-                    onUpdate { it.copy(baseScores = Rules.distributeByPriority(rolls, cls.abilityPriority)) }
+                    onUpdate { it.copy(baseScores = Rules.distributeByPriority(rolls, cls.abilityPriority), pointBuy = false) }
                     rollKey++
                 },
                 modifier = Modifier.fillMaxWidth(),
@@ -104,13 +117,14 @@ fun AbilitiesTab(
                 Icon(Icons.Filled.Casino, contentDescription = null, modifier = Modifier.size(18.dp))
                 Text("Rolar 4d6", Modifier.padding(start = 8.dp))
             }
-            val pointBuy = Rules.pointBuyTotal(Ability.entries.map { character.baseScores[it] ?: 10 })
-            if (pointBuy != null) {
+            if (character.pointBuy) {
+                val spent = pointsSpent(character)
                 Text(
-                    "Compra de pontos: $pointBuy/${Rules.POINT_BUY_BUDGET}",
+                    "Pontos: $spent/${Rules.POINT_BUY_BUDGET} (restam ${Rules.POINT_BUY_BUDGET - spent})",
                     style = MaterialTheme.typography.labelLarge,
-                    color = if (pointBuy > Rules.POINT_BUY_BUDGET) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.primary,
                 )
+                HelpText("Use + e − em cada atributo. Valores de 8 a 15; subir custa mais a partir de 13.")
             }
         }
 
@@ -123,6 +137,7 @@ fun AbilitiesTab(
                         racialBonus = stats.racialBonus(ability),
                         total = stats.scores.getValue(ability),
                         rollKey = rollKey,
+                        limits = baseLimits(character, ability),
                         modifier = Modifier.weight(1f),
                         onBaseChange = { v ->
                             onUpdate { it.copy(baseScores = it.baseScores + (ability to v)) }
@@ -220,6 +235,7 @@ private fun AbilityCard(
     racialBonus: Int,
     total: Int,
     rollKey: Int,
+    limits: BaseLimits,
     onBaseChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -250,7 +266,7 @@ private fun AbilityCard(
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { onBaseChange((base - 1).coerceAtLeast(1)) }) {
+                IconButton(onClick = { onBaseChange(base - 1) }, enabled = limits.canDecrease) {
                     Icon(Icons.Filled.Remove, contentDescription = "Diminuir ${ability.label}")
                 }
                 Text(
@@ -259,7 +275,7 @@ private fun AbilityCard(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.width(52.dp),
                 )
-                IconButton(onClick = { onBaseChange((base + 1).coerceAtMost(20)) }) {
+                IconButton(onClick = { onBaseChange(base + 1) }, enabled = limits.canIncrease) {
                     Icon(Icons.Filled.Add, contentDescription = "Aumentar ${ability.label}")
                 }
             }
@@ -341,4 +357,29 @@ private fun rememberRollingValue(target: Int, rollKey: Int): Int {
         shown = target
     }
     return shown
+}
+
+/** Se o valor base de um atributo pode subir/descer agora. */
+private data class BaseLimits(val canDecrease: Boolean, val canIncrease: Boolean)
+
+private fun pointsSpent(character: Character): Int =
+    Ability.entries.sumOf { Rules.pointBuyCost(character.baseScores[it] ?: Rules.POINT_BUY_MIN) ?: 0 }
+
+/**
+ * Livre: base de 1 a 20. Compra de pontos: de 8 a 15 e só sobe se o próximo ponto couber
+ * nos 27 (de 13 para 14 e de 14 para 15 custa 2).
+ */
+private fun baseLimits(character: Character, ability: Ability): BaseLimits {
+    val base = character.baseScores[ability] ?: 10
+    if (!character.pointBuy) return BaseLimits(canDecrease = base > 1, canIncrease = base < 20)
+    val nextCost = Rules.pointBuyCost(base + 1)
+    val currentCost = Rules.pointBuyCost(base) ?: 0
+    val fits = nextCost != null && pointsSpent(character) - currentCost + nextCost <= Rules.POINT_BUY_BUDGET
+    return BaseLimits(canDecrease = base > Rules.POINT_BUY_MIN, canIncrease = base < Rules.POINT_BUY_MAX && fits)
+}
+
+@Composable
+private fun PointBuyLabel() {
+    Icon(Icons.Filled.Calculate, contentDescription = null, modifier = Modifier.size(18.dp))
+    Text("Compra de pontos", Modifier.padding(start = 8.dp), maxLines = 1)
 }

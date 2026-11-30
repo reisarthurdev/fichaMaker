@@ -158,6 +158,22 @@ class CharacterStats(val character: Character) {
         (item to quantity - have).takeIf { it.second > 0 }
     }
 
+    // ---------- Idiomas e ferramentas ----------
+
+    /** Idiomas que já vêm prontos: raça e classe (Druídico, Gíria de Ladrão). */
+    val fixedLanguages: List<String> = (race.fixedLanguages + Languages.fromClass(dndClass.id)).distinct()
+
+    /** Quantos idiomas o jogador pode escolher: extras da raça + do antecedente. */
+    val languagePicksAllowed: Int = race.extraLanguages + background.extraLanguages
+
+    val chosenLanguages: List<String> = character.languages.filter { it !in fixedLanguages }.sorted()
+
+    val canAddLanguage: Boolean get() = chosenLanguages.size < languagePicksAllowed
+
+    val fixedTools: List<String> = ToolProficiencies.fromClass(dndClass.id)
+
+    val chosenTools: List<String> = character.tools.filter { it !in fixedTools }.sorted()
+
     // ---------- Combate ----------
 
     val armorClass: Int = run {

@@ -26,7 +26,15 @@ data class Race(
     val hpPerLevel: Int = 0,
     val languages: String,
     val traits: List<String>,
-)
+) {
+    /** Idiomas que a raça já fala ("Comum, Élfico + 1 à escolha" → Comum, Élfico). */
+    val fixedLanguages: List<String>
+        get() = languages.substringBefore("+").split(",").map { it.trim() }.filter { it.isNotEmpty() }
+
+    /** Quantos idiomas extras a raça deixa escolher ("+ 1 à escolha" → 1). */
+    val extraLanguages: Int
+        get() = Regex("""\+\s*(\d+)""").find(languages)?.groupValues?.get(1)?.toInt() ?: 0
+}
 
 object Races {
     private val dwarfTraits = listOf("Visão no Escuro (18 m)", "Resiliência Anã", "Treinamento Anão em Combate", "Especialização em Rochas")
@@ -82,7 +90,11 @@ data class Background(
     val name: String,
     val skills: Set<Skill>,
     val extra: String = "",
-)
+) {
+    /** Idiomas extras do antecedente ("2 idiomas" → 2). */
+    val extraLanguages: Int
+        get() = Regex("""(\d+) idioma""").find(extra)?.groupValues?.get(1)?.toInt() ?: 0
+}
 
 object Backgrounds {
     val all: List<Background> = listOf(

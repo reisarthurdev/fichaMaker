@@ -3,34 +3,34 @@ package com.reisarthurdev.fichamaker.ui.settings
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -40,6 +40,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.reisarthurdev.fichamaker.FichaApp
 import com.reisarthurdev.fichamaker.data.storage.ThemeMode
+import com.reisarthurdev.fichamaker.ui.components.AnimatedSegmentedSelector
+import com.reisarthurdev.fichamaker.ui.components.HelpText
 import com.reisarthurdev.fichamaker.ui.components.LabeledRow
 import com.reisarthurdev.fichamaker.ui.components.SectionCard
 import com.reisarthurdev.fichamaker.ui.components.TabColumn
@@ -95,57 +97,61 @@ fun SettingsScreen(
         viewModel.messages.collect { snackbar.showSnackbar(it) }
     }
 
-    // Vários componentes do Material 3 (barra do topo, botões segmentados, chave) animam a própria
-    // cor; numa troca de tema eles chegariam atrasados. Recriar o conteúdo quando o tema muda faz
-    // tudo já nascer com as cores novas, no mesmo quadro.
-    key(theme) {
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = { Text("Configurações") },
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
-                        }
-                    },
+    // Nesta tela nada anima COR: a barra é própria (a do Material anima a cor de fundo) e o seletor
+    // de tema anima só a posição da seleção. Assim, ao trocar o tema, tudo muda no mesmo quadro.
+    Scaffold(
+        topBar = { SimpleTopBar("Configurações", onBack) },
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { padding ->
+        TabColumn(Modifier.padding(padding)) {
+            SectionCard("Aparência") {
+                AnimatedSegmentedSelector(
+                    options = ThemeMode.entries,
+                    selected = theme.mode,
+                    label = { it.label },
+                    onSelect = viewModel.settings::setThemeMode,
                 )
-            },
-            snackbarHost = { SnackbarHost(snackbar) },
-        ) { padding ->
-            TabColumn(Modifier.padding(padding)) {
-                SectionCard("Aparência") {
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        ThemeMode.entries.forEachIndexed { index, mode ->
-                            SegmentedButton(
-                                selected = theme.mode == mode,
-                                onClick = { viewModel.settings.setThemeMode(mode) },
-                                shape = SegmentedButtonDefaults.itemShape(index, ThemeMode.entries.size),
-                            ) { Text(mode.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                        }
+                if (viewModel.settings.supportsDynamicColor) {
+                    LabeledRow("Cores dinâmicas (Material You)") {
+                        Switch(
+                            checked = theme.dynamicColor,
+                            onCheckedChange = viewModel.settings::setDynamicColor,
+                        )
                     }
-                    if (viewModel.settings.supportsDynamicColor) {
-                        LabeledRow("Cores dinâmicas (Material You)") {
-                            Switch(
-                                checked = theme.dynamicColor,
-                                onCheckedChange = viewModel.settings::setDynamicColor,
-                            )
-                        }
-                    }
-                }
-
-                SectionCard("Dados") {
-                    val count = characters.orEmpty().size
-                    ListItem(
-                        headlineContent = { Text("Exportar todas as fichas") },
-                        supportingContent = if (count == 0) ({ Text("Nenhuma ficha para exportar") }) else null,
-                        leadingContent = { Icon(Icons.Filled.FileDownload, contentDescription = null) },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        modifier = Modifier.clickable(enabled = count > 0) {
-                            exportLauncher.launch("fichamaker-backup-${LocalDate.now()}.json")
-                        },
-                    )
                 }
             }
+
+            SectionCard("Dados") {
+                val count = characters.orEmpty().size
+                Button(
+                    onClick = { exportLauncher.launch("fichamaker-backup-${LocalDate.now()}.json") },
+                    enabled = count > 0,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Filled.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text("Exportar todas as fichas", Modifier.padding(start = 8.dp))
+                }
+                if (count == 0) HelpText("Nenhuma ficha para exportar.")
+            }
         }
+    }
+}
+
+/** Barra simples (sem animação de cor), com voltar e título. */
+@Composable
+private fun SimpleTopBar(title: String, onBack: () -> Unit) {
+    Row(
+        Modifier
+            .background(MaterialTheme.colorScheme.surface)
+            .windowInsetsPadding(TopAppBarDefaults.windowInsets)
+            .fillMaxWidth()
+            .height(64.dp)
+            .padding(start = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
+        }
+        Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 12.dp))
     }
 }

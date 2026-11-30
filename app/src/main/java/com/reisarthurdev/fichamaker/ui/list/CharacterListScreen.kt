@@ -167,10 +167,9 @@ fun CharacterListScreen(
             AppDrawer(
                 onFichas = { scope.launch { drawerState.close() } },
                 onSettings = {
-                    scope.launch {
-                        drawerState.close()
-                        onOpenSettings()
-                    }
+                    // Navega na hora; o menu fecha ao mesmo tempo, sem a tela esperar a animação dele.
+                    onOpenSettings()
+                    scope.launch { drawerState.close() }
                 },
             )
         },

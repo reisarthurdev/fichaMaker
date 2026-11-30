@@ -96,6 +96,8 @@ data class Character(
     val flexibleBonuses: Set<Ability> = emptySet(),
     val skillProficiencies: Set<Skill> = emptySet(),
     val skillExpertise: Set<Skill> = emptySet(),
+    /** Atributos gerados por compra de pontos: os + e − ficam presos a 8–15 e 27 pontos. */
+    val pointBuy: Boolean = false,
 
     // Combate
     val autoMaxHp: Boolean = true,
@@ -119,6 +121,10 @@ data class Character(
     // Texto livre
     val featuresText: String = "",
     val proficienciesText: String = "",
+    /** Idiomas escolhidos (além dos que a raça já dá). */
+    val languages: Set<String> = emptySet(),
+    /** Ferramentas, instrumentos, jogos e veículos escolhidos (além dos fixos de classe/antecedente). */
+    val tools: Set<String> = emptySet(),
     val personalityTraits: String = "",
     val ideals: String = "",
     val bonds: String = "",
