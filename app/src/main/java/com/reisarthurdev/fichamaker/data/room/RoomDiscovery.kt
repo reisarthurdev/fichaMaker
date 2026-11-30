@@ -76,7 +76,7 @@ internal class RoomDiscovery(
     @Suppress("DEPRECATION") // resolveService/host continuam funcionando; a API nova só existe no Android 14+
     private suspend fun resolve(info: NsdServiceInfo) {
         val resolved = withTimeoutOrNull(5_000) {
-            suspendCancellableCoroutine { cont ->
+            suspendCancellableCoroutine<NsdServiceInfo?> { cont ->
                 nsd.resolveService(info, object : NsdManager.ResolveListener {
                     override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
                         if (cont.isActive) cont.resume(null)
