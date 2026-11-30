@@ -133,6 +133,7 @@ fun InventoryTab(
             .forEach { resolved ->
                 InventoryRow(
                     resolved = resolved,
+                    canEquip = resolved.item?.let(stats::canEquip) == true,
                     onQuantityChange = { q -> updateEntry(resolved.entry.id) { it.copy(quantity = q) } },
                     onToggleEquip = { updateEntry(resolved.entry.id) { it.copy(equipped = !it.equipped) } },
                     onEdit = if (resolved.item == null) ({ editingCustom = resolved.entry }) else null,
@@ -196,6 +197,8 @@ private fun CoinsRow(coins: Coins, onChange: (Coins) -> Unit) {
 @Composable
 private fun InventoryRow(
     resolved: ResolvedEntry,
+    /** false para armadura/escudo que a classe não sabe usar. */
+    canEquip: Boolean,
     onQuantityChange: (Int) -> Unit,
     onToggleEquip: () -> Unit,
     onEdit: (() -> Unit)?,
@@ -216,6 +219,14 @@ private fun InventoryRow(
             Row(verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {
                     Text(resolved.name, style = MaterialTheme.typography.titleSmall)
+                    if (resolved.item?.armor != null && !canEquip) {
+                        Text(
+                            "Sua classe não tem treino com este tipo de armadura" +
+                                if (entry.equipped) ": não conta na CA." else ".",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                     if (resolved.details.isNotBlank()) {
                         Text(
                             resolved.details,
@@ -234,6 +245,8 @@ private fun InventoryRow(
                     FilterChip(
                         selected = entry.equipped,
                         onClick = onToggleEquip,
+                        // Sem treino não equipa; se já estava equipado (ex.: trocou de classe), ainda dá pra tirar.
+                        enabled = canEquip || entry.equipped,
                         label = { Text(if (entry.equipped) "Equipado" else "Equipar") },
                         leadingIcon = if (entry.equipped) ({ Icon(Icons.Filled.Check, null, Modifier.size(18.dp)) }) else null,
                     )

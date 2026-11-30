@@ -28,7 +28,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FileDownload
@@ -153,7 +152,6 @@ fun CharacterListScreen(
                         CharacterCard(
                             character = character,
                             onClick = { onOpen(character.id) },
-                            onDuplicate = { viewModel.duplicate(character) },
                             onShare = {
                                 scope.launch { shareFile(context, viewModel.exportToCache(character), character.name) }
                             },
@@ -234,7 +232,6 @@ private fun EmptyState(modifier: Modifier) {
 private fun CharacterCard(
     character: Character,
     onClick: () -> Unit,
-    onDuplicate: () -> Unit,
     onShare: () -> Unit,
     onSaveFile: () -> Unit,
     onDelete: () -> Unit,
@@ -281,7 +278,6 @@ private fun CharacterCard(
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     CardMenuItem("Compartilhar (.json)", Icons.Filled.Share) { menuOpen = false; onShare() }
                     CardMenuItem("Salvar arquivo (.json)", Icons.Filled.FileDownload) { menuOpen = false; onSaveFile() }
-                    CardMenuItem("Duplicar", Icons.Filled.ContentCopy) { menuOpen = false; onDuplicate() }
                     HorizontalDivider()
                     CardMenuItem("Excluir", Icons.Filled.Delete) { menuOpen = false; onDelete() }
                 }

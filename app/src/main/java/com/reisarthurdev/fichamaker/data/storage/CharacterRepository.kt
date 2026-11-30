@@ -1,7 +1,6 @@
 package com.reisarthurdev.fichamaker.data.storage
 
 import com.reisarthurdev.fichamaker.data.model.Character
-import com.reisarthurdev.fichamaker.data.model.newId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -61,19 +60,6 @@ class CharacterRepository(
             photos.delete(character.photoFile)
             _characters.update { list -> list.orEmpty().filterNot { it.id == character.id } }
         }
-    }
-
-    suspend fun duplicate(character: Character) {
-        val now = System.currentTimeMillis()
-        save(
-            character.copy(
-                id = newId(),
-                name = "${character.name} (cópia)",
-                photoFile = withContext(Dispatchers.IO) { photos.copy(character.photoFile) },
-                createdAt = now,
-                updatedAt = now,
-            ),
-        )
     }
 
     private fun loadAll(): List<Character> {

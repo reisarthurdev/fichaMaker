@@ -165,10 +165,14 @@ fun AbilitiesTab(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Text(
-                "☆ = especialização (dobra a proficiência; ladino e bardo).",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            HelpText(
+                if (stats.expertiseAllowed > 0) {
+                    "☆ = especialização: dobra a proficiência numa perícia que você já tem. " +
+                        "Usadas: ${stats.expertiseUsed}/${stats.expertiseAllowed}."
+                } else {
+                    "☆ = especialização (dobra a proficiência). ${cls.name} não tem especialização neste nível: " +
+                        "ladino ganha no 1º, bardo no 3º."
+                },
             )
             Skill.entries.forEach { skill ->
                 SkillRow(
@@ -287,12 +291,13 @@ private fun SkillRow(
             )
         }
         IconToggleButton(
-            checked = stats.hasExpertise(skill),
+            // Mostra o que está marcado (mesmo acima do limite), para dar pra desmarcar.
+            checked = skill in stats.character.skillExpertise,
             onCheckedChange = onToggleExpertise,
-            enabled = proficient,
+            enabled = stats.canToggleExpertise(skill),
         ) {
             Icon(
-                if (stats.hasExpertise(skill)) Icons.Filled.Star else Icons.Outlined.StarOutline,
+                if (skill in stats.character.skillExpertise) Icons.Filled.Star else Icons.Outlined.StarOutline,
                 contentDescription = "Especialização",
             )
         }

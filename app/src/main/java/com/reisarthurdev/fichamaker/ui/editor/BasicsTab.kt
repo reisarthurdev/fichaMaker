@@ -32,7 +32,6 @@ import com.reisarthurdev.fichamaker.data.model.Character
 import com.reisarthurdev.fichamaker.data.rules.ALIGNMENTS
 import com.reisarthurdev.fichamaker.data.rules.Backgrounds
 import com.reisarthurdev.fichamaker.data.rules.CharacterStats
-import com.reisarthurdev.fichamaker.data.rules.DndClass
 import com.reisarthurdev.fichamaker.data.rules.DndClasses
 import com.reisarthurdev.fichamaker.data.rules.Races
 import com.reisarthurdev.fichamaker.data.rules.Rules
@@ -166,7 +165,7 @@ private fun ClassSection(character: Character, stats: CharacterStats, onUpdate: 
         )
         HelpText(cls.description)
 
-        SubclassPicker(character, cls, onUpdate)
+        SubclassPicker(character, stats, onUpdate)
 
         LabeledRow("Nível") {
             Stepper(character.level, { v -> onUpdate { it.copy(level = v) } }, 1..Rules.MAX_LEVEL)
@@ -196,7 +195,10 @@ private fun ClassSection(character: Character, stats: CharacterStats, onUpdate: 
 }
 
 @Composable
-private fun SubclassPicker(character: Character, cls: DndClass, onUpdate: (CharacterUpdate) -> Unit) {
+private fun SubclassPicker(character: Character, stats: CharacterStats, onUpdate: (CharacterUpdate) -> Unit) {
+    val cls = stats.dndClass
+    val unlocked = stats.subclassUnlocked
+    // Busca pelo nome sem a trava de nível, para mostrar o que já estava salvo mesmo bloqueado.
     val official = cls.subclassNamed(character.subclass)
     // "Outra" precisa de estado próprio: o nome ainda pode estar vazio enquanto a pessoa digita.
     var customMode by rememberSaveable(cls.id) {
@@ -217,6 +219,7 @@ private fun SubclassPicker(character: Character, cls: DndClass, onUpdate: (Chara
         label = "Subclasse (${cls.subclassTitle})",
         options = options,
         selected = selected,
+        enabled = unlocked,
         optionLabel = { option ->
             when (option) {
                 SubclassOption.None -> "Nenhuma ainda"
@@ -248,14 +251,16 @@ private fun SubclassPicker(character: Character, cls: DndClass, onUpdate: (Chara
             onValueChange = { v -> onUpdate { it.copy(subclass = v) } },
             label = { Text("Nome da subclasse") },
             singleLine = true,
+            enabled = unlocked,
             modifier = Modifier.fillMaxWidth(),
         )
     }
     HelpText(
-        buildString {
-            append(official?.description ?: "Especialização da classe (${cls.subclassTitle}), escolhida no nível ${cls.subclassLevel}.")
-            if (character.level < cls.subclassLevel) append(" Ainda não disponível: libera no nível ${cls.subclassLevel}.")
-            if (official?.thirdCasterAbility != null) append(" Dá magias: veja a aba Magias.")
+        when {
+            !unlocked -> "Especialização da classe (${cls.subclassTitle}). Não disponível: libera no nível ${cls.subclassLevel}."
+            official != null -> official.description +
+                if (official.thirdCasterAbility != null) " Dá magias: veja a aba Magias." else ""
+            else -> "Especialização da classe (${cls.subclassTitle})."
         },
     )
 }

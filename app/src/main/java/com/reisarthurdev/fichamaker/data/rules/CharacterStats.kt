@@ -36,6 +36,15 @@ class CharacterStats(val character: Character) {
     val level: Int = character.level.coerceIn(1, Rules.MAX_LEVEL)
     val proficiency: Int = Rules.proficiencyBonus(level)
 
+    /** Já tem nível para ter subclasse? */
+    val subclassUnlocked: Boolean = level >= dndClass.subclassLevel
+
+    /**
+     * Subclasse oficial em efeito. Texto livre, ou nível abaixo do exigido, fica null:
+     * nada dela (características, magias, armaduras) vale antes da hora.
+     */
+    val subclass: Subclass? = dndClass.subclassNamed(character.subclass)?.takeIf { subclassUnlocked }
+
     // ---------- Atributos ----------
 
     fun racialBonus(ability: Ability): Int =
@@ -58,7 +67,32 @@ class CharacterStats(val character: Character) {
 
     fun isProficient(skill: Skill): Boolean = skill in character.skillProficiencies || skill in grantedSkills
 
-    fun hasExpertise(skill: Skill): Boolean = isProficient(skill) && skill in character.skillExpertise
+    /**
+     * Quantas perícias podem ter Especialização (proficiência dobrada) no nível atual:
+     * ladino 2 no 1º e 4 no 6º; bardo 2 no 3º e 4 no 10º; Domínio do Conhecimento +2.
+     */
+    val expertiseAllowed: Int = when (dndClass.id) {
+        "rogue" -> if (level >= 6) 4 else 2
+        "bard" -> when {
+            level >= 10 -> 4
+            level >= 3 -> 2
+            else -> 0
+        }
+        else -> 0
+    } + if (subclass?.name == "Domínio do Conhecimento") 2 else 0
+
+    private val expertiseMarked = character.skillExpertise.filter { isProficient(it) }
+
+    /** Marcações acima do permitido (ex.: nível foi reduzido) são ignoradas no cálculo, na ordem em que aparecem. */
+    private val effectiveExpertise: Set<Skill> = expertiseMarked.take(expertiseAllowed).toSet()
+
+    val expertiseUsed: Int = expertiseMarked.size
+
+    fun hasExpertise(skill: Skill): Boolean = skill in effectiveExpertise
+
+    /** Pode ligar/desligar a especialização? Desligar sempre pode; ligar só com proficiência e vaga sobrando. */
+    fun canToggleExpertise(skill: Skill): Boolean =
+        skill in character.skillExpertise || (isProficient(skill) && expertiseUsed < expertiseAllowed)
 
     fun skillBonus(skill: Skill): Int = mod(skill.ability) + when {
         hasExpertise(skill) -> proficiency * 2
@@ -96,13 +130,23 @@ class CharacterStats(val character: Character) {
     /** Capacidade de carga: FOR × 7,5 kg. */
     val capacityKg: Double = scores.getValue(Ability.STR) * 7.5
 
+    /** Armaduras e escudos que o personagem sabe usar: classe + raça + subclasse (se já liberada). */
+    val armorTraining: Set<ArmorType> =
+        dndClass.armorTraining + race.armorTraining + subclass?.armorTraining.orEmpty()
+
+    /** Armas sempre podem ser equipadas (sem proficiência só não somam o bônus); armaduras exigem treino. */
+    fun canEquip(item: Item): Boolean = item.armor?.let { it.type in armorTraining } ?: item.equippable
+
     private val equipped = inventory.filter { it.entry.equipped && it.item != null }
 
+    /** Armadura equipada sem treino não conta na CA. */
     val equippedArmor: Item? = equipped.mapNotNull { it.item }
-        .filter { it.armor != null && it.armor.type != ArmorType.SHIELD }
+        .filter { it.armor != null && it.armor.type != ArmorType.SHIELD && canEquip(it) }
         .maxByOrNull { it.armor!!.baseAc }
 
-    val hasShield: Boolean = equipped.any { it.item?.armor?.type == ArmorType.SHIELD }
+    val hasShield: Boolean = equipped.any { entry ->
+        entry.item?.let { it.armor?.type == ArmorType.SHIELD && canEquip(it) } == true
+    }
 
     // ---------- Combate ----------
 
@@ -176,9 +220,6 @@ class CharacterStats(val character: Character) {
 
     // ---------- Magia ----------
 
-    /** Subclasse escolhida, se for uma da lista oficial (texto livre fica null). */
-    val subclass: Subclass? = dndClass.subclassNamed(character.subclass)
-
     /** De onde vem a magia: da classe ou, se ela não conjura, de uma subclasse conjuradora (1/3). */
     private val casterType: CasterType
     private val castingAbility: Ability?
@@ -216,6 +257,36 @@ class CharacterStats(val character: Character) {
     }
 
     val spellSlots: List<Int> = Rules.spellSlots(casterType, level)
+
+    /** Só conjura de fato quando tem espaços de magia no nível atual (paladino e patrulheiro começam no 2º). */
+    val canCastSpells: Boolean = spellcasting != null && spellSlots.any { it > 0 }
+
+    /** Nível em que a conjuração começa, para explicar o bloqueio. null = a classe não conjura. */
+    val castingStartsAt: Int? = when (casterType) {
+        CasterType.NONE -> null
+        CasterType.HALF -> 2
+        CasterType.THIRD -> 3
+        else -> 1
+    }
+
+    /** Paladino e patrulheiro não têm truques. */
+    val hasCantrips: Boolean = canCastSpells && casterType != CasterType.HALF
+
+    /** Maior círculo de magia acessível agora (bruxo ganha 6º–9º pela Arcana Mística). */
+    val maxSpellLevel: Int = when {
+        !canCastSpells -> 0
+        casterType == CasterType.PACT && level >= 17 -> 9
+        casterType == CasterType.PACT && level >= 15 -> 8
+        casterType == CasterType.PACT && level >= 13 -> 7
+        casterType == CasterType.PACT && level >= 11 -> 6
+        else -> spellSlots.indexOfLast { it > 0 } + 1
+    }
+
+    /** Círculos que podem ser adicionados à lista de magias (0 = truque). */
+    val learnableSpellLevels: List<Int> = buildList {
+        if (hasCantrips) add(0)
+        addAll(1..maxSpellLevel)
+    }
 
     // ---------- Progressão ----------
 

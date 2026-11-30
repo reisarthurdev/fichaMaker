@@ -60,13 +60,9 @@ fun SpellsTab(
     val casting = stats.spellcasting
 
     TabColumn(modifier) {
-        if (casting == null) {
+        if (casting == null || !stats.canCastSpells) {
             SectionCard("Conjuração") {
-                Text(
-                    "${stats.dndClass.name} não conjura magias por padrão. Ainda dá pra registrar magias vindas de " +
-                        "subclasse (ex.: Cavaleiro Arcano), raça, talentos ou itens.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                Text(blockedCastingMessage(stats), style = MaterialTheme.typography.bodyMedium)
             }
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -140,11 +136,18 @@ fun SpellsTab(
             }
         }
 
-        HelpText(
-            "Truques podem ser conjurados à vontade, sem gastar espaço. Registre aqui as magias que o personagem " +
-                "conhece ou tem no grimório, com notas de alcance, dano e componentes.",
-        )
-        Button(onClick = { showAddDialog = true }, modifier = Modifier.fillMaxWidth()) {
+        if (stats.canCastSpells) {
+            HelpText(
+                (if (stats.hasCantrips) "Truques podem ser conjurados à vontade, sem gastar espaço. " else "") +
+                    "Registre as magias que o personagem conhece ou tem no grimório. " +
+                    "No nível ${stats.level} dá pra adicionar até o ${stats.maxSpellLevel}º círculo.",
+            )
+        }
+        Button(
+            onClick = { showAddDialog = true },
+            enabled = stats.canCastSpells,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
             Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
             Text("Adicionar magia", Modifier.padding(start = 8.dp))
         }
@@ -175,6 +178,7 @@ fun SpellsTab(
 
     if (showAddDialog) {
         AddSpellDialog(
+            levels = stats.learnableSpellLevels,
             onConfirm = { spell ->
                 onUpdate { it.copy(spells = it.spells + spell) }
                 showAddDialog = false
@@ -206,9 +210,10 @@ private fun SpellRow(
 }
 
 @Composable
-private fun AddSpellDialog(onConfirm: (SpellEntry) -> Unit, onDismiss: () -> Unit) {
+private fun AddSpellDialog(levels: List<Int>, onConfirm: (SpellEntry) -> Unit, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf("") }
-    var level by remember { mutableIntStateOf(0) }
+    // Só os círculos que o personagem já acessa (e truques, se a classe tiver).
+    var level by remember { mutableIntStateOf(levels.first()) }
     var notes by remember { mutableStateOf("") }
 
     AlertDialog(
@@ -219,7 +224,7 @@ private fun AddSpellDialog(onConfirm: (SpellEntry) -> Unit, onDismiss: () -> Uni
                 OutlinedTextField(name, { name = it }, label = { Text("Nome") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 DropdownField(
                     label = "Nível",
-                    options = (0..9).toList(),
+                    options = levels,
                     selected = level,
                     optionLabel = ::levelLabel,
                     onSelect = { level = it },
@@ -241,4 +246,21 @@ private fun AddSpellDialog(onConfirm: (SpellEntry) -> Unit, onDismiss: () -> Uni
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
     )
+}
+
+/** Explica por que a aba de magias está bloqueada para esta classe/nível. */
+private fun blockedCastingMessage(stats: CharacterStats): String {
+    val cls = stats.dndClass
+    val start = stats.castingStartsAt
+    return if (start != null) {
+        "${cls.name} começa a conjurar magias no nível $start."
+    } else {
+        val casterSubclasses = cls.subclasses.filter { it.thirdCasterAbility != null }
+        if (casterSubclasses.isEmpty()) {
+            "${cls.name} não conjura magias."
+        } else {
+            "${cls.name} não conjura magias, exceto com a subclasse " +
+                "${casterSubclasses.joinToString(" ou ") { it.name }} (nível ${cls.subclassLevel})."
+        }
+    }
 }

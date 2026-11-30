@@ -21,6 +21,8 @@ data class Race(
     val skills: Set<Skill> = emptySet(),
     /** Perícias extras à escolha, de qualquer lista (Meio-Elfo). */
     val extraSkillChoices: Int = 0,
+    /** Armaduras que a raça ensina (Anão da Montanha). */
+    val armorTraining: Set<ArmorType> = emptySet(),
     val hpPerLevel: Int = 0,
     val languages: String,
     val traits: List<String>,
@@ -36,7 +38,8 @@ object Races {
         Race("hill_dwarf", "Anão da Colina", "Resistente e sábio, com PV extras por nível.", mapOf(CON to 2, WIS to 1), speedMeters = 7.5, size = "Médio",
             hpPerLevel = 1, languages = "Comum, Anão", traits = dwarfTraits + "Robustez Anã (+1 PV por nível)"),
         Race("mountain_dwarf", "Anão da Montanha", "Forte e robusto, treinado em armaduras médias e leves.", mapOf(CON to 2, STR to 2), speedMeters = 7.5, size = "Médio",
-            languages = "Comum, Anão", traits = dwarfTraits + "Treinamento Anão com Armaduras"),
+            languages = "Comum, Anão", traits = dwarfTraits + "Treinamento Anão com Armaduras",
+            armorTraining = setOf(ArmorType.LIGHT, ArmorType.MEDIUM)),
         Race("high_elf", "Alto Elfo", "Elfo erudito que conhece um truque de mago.", mapOf(DEX to 2, INT to 1), speedMeters = 9.0, size = "Médio",
             skills = setOf(Skill.PERCEPTION), languages = "Comum, Élfico + 1 à escolha",
             traits = elfTraits + listOf("Treinamento Élfico com Armas", "Truque de mago")),

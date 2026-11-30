@@ -26,8 +26,6 @@ class CharacterListViewModel(private val app: FichaApp) : ViewModel() {
 
     fun delete(character: Character) = viewModelScope.launch { repository.delete(character) }
 
-    fun duplicate(character: Character) = viewModelScope.launch { repository.duplicate(character) }
-
     /** Lê um .json escolhido pelo usuário e salva como ficha nova. */
     fun import(uri: Uri) = viewModelScope.launch {
         val result = runCatching {

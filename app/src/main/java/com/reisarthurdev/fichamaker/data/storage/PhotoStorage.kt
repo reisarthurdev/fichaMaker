@@ -55,16 +55,6 @@ class PhotoStorage(context: Context) {
         return name
     }
 
-    /** Duplica uma foto existente (usado ao duplicar uma ficha). */
-    fun copy(name: String?): String? {
-        if (name == null) return null
-        val source = fileFor(name)
-        if (!source.exists()) return null
-        val copyName = "${UUID.randomUUID()}.jpg"
-        source.copyTo(fileFor(copyName))
-        return copyName
-    }
-
     fun delete(name: String?) {
         if (name != null) fileFor(name).delete()
     }
