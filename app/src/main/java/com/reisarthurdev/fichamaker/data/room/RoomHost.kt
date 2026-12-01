@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.ConcurrentHashMap
@@ -22,7 +23,14 @@ import java.util.concurrent.ConcurrentHashMap
  */
 internal class RoomHost(private val roomName: String, parentScope: CoroutineScope) {
     private val scope = CoroutineScope(parentScope.coroutineContext + SupervisorJob() + Dispatchers.IO)
-    private val server = ServerSocket(0) // porta livre escolhida pelo sistema; vai no anúncio mDNS
+    // Porta fixa [ROOM_PORT] para dar pra entrar digitando só o IP; se estiver ocupada, usa uma livre
+    // (ela vai nos anúncios, então a descoberta automática continua funcionando).
+    private val server: ServerSocket = runCatching {
+        ServerSocket().apply {
+            reuseAddress = true
+            bind(InetSocketAddress(ROOM_PORT))
+        }
+    }.getOrElse { ServerSocket(0) }
     val port: Int = server.localPort
 
     /** Último estado conhecido de cada jogador. Quem cai continua aparecendo, marcado como offline. */

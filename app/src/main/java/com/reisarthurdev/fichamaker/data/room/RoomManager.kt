@@ -55,6 +55,7 @@ class RoomManager(
     private var registration: NsdManager.RegistrationListener? = null
     private var guest: RoomGuest? = null
     private var sessionJob: Job? = null
+    private var beaconJob: Job? = null
 
     fun startDiscovery() = discovery.start()
 
@@ -86,6 +87,11 @@ class RoomManager(
             }
             nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener)
             registration = listener
+            // Segundo canal: broadcast UDP, para redes que filtram o mDNS.
+            beaconJob = scope.launch {
+                runCatching { sendBeacons(Beacon(id = roomId, name = roomName, port = newHost.port)) }
+            }
+            val addresses = localIpv4Addresses()
 
             // Publica já o estado inicial: a tela da sala abre logo em seguida e não pode encontrar "sem sala".
             _session.value = RoomState(
@@ -95,6 +101,7 @@ class RoomManager(
                 status = RoomStatus.CONNECTED,
                 members = emptyList(),
                 ownPlayerId = null,
+                hostAddresses = addresses,
             )
             sessionJob = scope.launch {
                 newHost.members.collect { members ->
@@ -105,6 +112,7 @@ class RoomManager(
                         status = RoomStatus.CONNECTED,
                         members = members,
                         ownPlayerId = null,
+                        hostAddresses = addresses,
                     )
                 }
             }
@@ -143,12 +151,31 @@ class RoomManager(
         }
     }
 
+    /**
+     * Entrada manual, para redes onde a sala não aparece sozinha: o jogador digita o IP que
+     * aparece na tela da sala do mestre. O nome real chega na primeira resposta do mestre.
+     */
+    suspend fun joinByAddress(address: String, characterId: String) {
+        val (host, port) = parseAddress(address)
+        join(DiscoveredRoom(id = "manual-$host", name = "Sala em $host", serviceName = "", host = host, port = port), characterId)
+    }
+
+    /** "192.168.0.12" ou "192.168.0.12:47778" → host e porta. */
+    private fun parseAddress(address: String): Pair<String, Int> {
+        val trimmed = address.trim()
+        val host = trimmed.substringBefore(":")
+        val port = trimmed.substringAfter(":", "").toIntOrNull() ?: ROOM_PORT
+        return host to port
+    }
+
     /** Sai da sala (jogador) ou fecha a sala (mestre). */
     suspend fun leave() = lock.withLock { leaveLocked() }
 
     private suspend fun leaveLocked() {
         sessionJob?.cancel()
         sessionJob = null
+        beaconJob?.cancel()
+        beaconJob = null
         registration?.let { runCatching { nsd.unregisterService(it) } }
         registration = null
         host?.close()
