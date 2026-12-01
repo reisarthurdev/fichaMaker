@@ -7,7 +7,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import java.net.DatagramPacket
 import java.net.DatagramSocket
-import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
@@ -30,18 +29,6 @@ const val BEACON_PORT = 47_777
 @Serializable
 internal data class Beacon(val app: String = "fichamaker", val id: String, val name: String, val port: Int)
 
-/** Endereços IPv4 locais deste aparelho (Wi-Fi, hotspot), para mostrar ao mestre e calcular broadcasts. */
-fun localIpv4Addresses(): List<String> = runCatching {
-    NetworkInterface.getNetworkInterfaces().toList()
-        .filter { it.isUp && !it.isLoopback }
-        .flatMap { it.inetAddresses.toList() }
-        .filterIsInstance<Inet4Address>()
-        .filter { it.isSiteLocalAddress }
-        .map { it.hostAddress.orEmpty() }
-        .filter { it.isNotBlank() }
-        .distinct()
-}.getOrDefault(emptyList())
-
 /** Endereços de broadcast de cada rede em que o aparelho está, mais o broadcast geral. */
 private fun broadcastAddresses(): List<InetAddress> = runCatching {
     NetworkInterface.getNetworkInterfaces().toList()
@@ -51,10 +38,11 @@ private fun broadcastAddresses(): List<InetAddress> = runCatching {
 }.getOrDefault(emptyList()) + InetAddress.getByName("255.255.255.255")
 
 /** Lado do mestre: anuncia a sala até a corrotina ser cancelada. */
-internal suspend fun sendBeacons(beacon: Beacon) = withContext(Dispatchers.IO) {
+internal suspend fun sendBeacons(beacon: Beacon, network: LocalNetwork) = withContext(Dispatchers.IO) {
     val payload = roomJson.encodeToString(Beacon.serializer(), beacon).toByteArray()
     DatagramSocket().use { socket ->
         socket.broadcast = true
+        network.bind(socket) // anuncia pelo Wi-Fi, não pelos dados móveis
         while (coroutineContext.isActive) {
             broadcastAddresses().distinct().forEach { address ->
                 runCatching { socket.send(DatagramPacket(payload, payload.size, address, BEACON_PORT)) }
@@ -65,11 +53,12 @@ internal suspend fun sendBeacons(beacon: Beacon) = withContext(Dispatchers.IO) {
 }
 
 /** Lado do jogador: escuta anúncios e chama [onRoom] para cada um, até a corrotina ser cancelada. */
-internal suspend fun listenForBeacons(onRoom: (DiscoveredRoom) -> Unit) = withContext(Dispatchers.IO) {
+internal suspend fun listenForBeacons(network: LocalNetwork, onRoom: (DiscoveredRoom) -> Unit) = withContext(Dispatchers.IO) {
     val socket = DatagramSocket(null).apply {
         reuseAddress = true
         broadcast = true
         soTimeout = 1_000 // acorda a cada 1 s para checar se ainda deve escutar
+        network.bind(this)
         bind(InetSocketAddress(BEACON_PORT))
     }
     socket.use {

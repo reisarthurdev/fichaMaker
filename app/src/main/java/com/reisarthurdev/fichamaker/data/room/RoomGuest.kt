@@ -24,7 +24,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.net.InetSocketAddress
+import java.net.ConnectException
+import java.net.NoRouteToHostException
 import java.net.Socket
+import java.net.SocketTimeoutException
 
 /**
  * Lado do jogador: conecta na sala, manda a ficha escolhida e cada alteração dela,
@@ -38,6 +41,7 @@ internal class RoomGuest(
     /** A ficha com que o jogador entrou, sempre na versão mais recente salva. */
     private val character: Flow<Character?>,
     private val photos: PhotoStorage,
+    private val network: LocalNetwork,
     parentScope: CoroutineScope,
 ) {
     private val scope = CoroutineScope(parentScope.coroutineContext + SupervisorJob() + Dispatchers.IO)
@@ -46,6 +50,8 @@ internal class RoomGuest(
         val status: RoomStatus,
         val roomName: String,
         val members: Map<String, RoomMember>,
+        /** Por que a última tentativa de conexão falhou (mostrado na tela da sala). */
+        val problem: String? = null,
     )
 
     private val _state = MutableStateFlow(State(RoomStatus.CONNECTING, room.name, emptyMap()))
@@ -61,8 +67,9 @@ internal class RoomGuest(
                     connectOnce()
                 } catch (e: CancellationException) {
                     throw e
-                } catch (_: Exception) {
-                    // Falhou ou caiu: tenta de novo abaixo.
+                } catch (e: Exception) {
+                    // Falhou ou caiu: registra o motivo e tenta de novo abaixo.
+                    _state.update { it.copy(problem = describe(e)) }
                 }
                 if (closed) break
                 _state.update { it.copy(status = RoomStatus.RECONNECTING) }
@@ -73,6 +80,7 @@ internal class RoomGuest(
 
     private suspend fun connectOnce() = coroutineScope {
         val socket = Socket()
+        network.bind(socket) // vai pelo Wi-Fi mesmo se o Android preferir os dados móveis
         socket.connect(InetSocketAddress(room.host, room.port), 5_000)
         socket.tcpNoDelay = true
         socket.soTimeout = 30_000
@@ -118,6 +126,7 @@ internal class RoomGuest(
     private fun handle(message: RoomMessage): Boolean {
         when (message) {
             is RoomMessage.Snapshot -> _state.value = State(
+                problem = null,
                 status = RoomStatus.CONNECTED,
                 roomName = message.roomName,
                 members = message.members.associate { m ->
@@ -143,6 +152,18 @@ internal class RoomGuest(
             else -> Unit
         }
         return true
+    }
+
+    /** Traduz o erro de rede num motivo que ajuda a pessoa a resolver. */
+    private fun describe(e: Exception): String = when (e) {
+        is SocketTimeoutException -> "Sem resposta de ${room.host}: a rede pode estar isolando os aparelhos"
+        is ConnectException -> if (e.message.orEmpty().contains("refused", ignoreCase = true)) {
+            "${room.host} recusou: o app do mestre está aberto com a sala criada?"
+        } else {
+            "Não foi possível alcançar ${room.host}"
+        }
+        is NoRouteToHostException -> "Sem caminho até ${room.host}: estão no mesmo Wi-Fi?"
+        else -> "Conexão com ${room.host} caiu"
     }
 
     /** O nome do arquivo de foto só existe neste aparelho; a foto vai separada, em Base64. */

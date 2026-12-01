@@ -34,7 +34,8 @@ class RoomManager(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val nsd = context.getSystemService(NsdManager::class.java)
     private val prefs = context.getSharedPreferences("rooms", Context.MODE_PRIVATE)
-    private val discovery = RoomDiscovery(nsd, context.applicationContext.getSystemService(WifiManager::class.java))
+    private val network = LocalNetwork(context.applicationContext)
+    private val discovery = RoomDiscovery(nsd, context.applicationContext.getSystemService(WifiManager::class.java), network)
     private val lock = Mutex()
 
     /** Id fixo deste aparelho: se a conexão cair e voltar, o mestre reconhece o mesmo jogador. */
@@ -89,9 +90,10 @@ class RoomManager(
             registration = listener
             // Segundo canal: broadcast UDP, para redes que filtram o mDNS.
             beaconJob = scope.launch {
-                runCatching { sendBeacons(Beacon(id = roomId, name = roomName, port = newHost.port)) }
+                runCatching { sendBeacons(Beacon(id = roomId, name = roomName, port = newHost.port), network) }
             }
-            val addresses = localIpv4Addresses()
+            // Só IPs do Wi-Fi/hotspot; com a porta junto se não for a padrão.
+            val addresses = network.hostAddresses().map { if (newHost.port == ROOM_PORT) it else "$it:${newHost.port}" }
 
             // Publica já o estado inicial: a tela da sala abre logo em seguida e não pode encontrar "sem sala".
             _session.value = RoomState(
@@ -125,7 +127,7 @@ class RoomManager(
         val characterFlow = repository.characters
             .map { list -> list?.firstOrNull { it.id == characterId } }
             .distinctUntilChanged()
-        val newGuest = RoomGuest(room, deviceId, characterFlow, photos, scope)
+        val newGuest = RoomGuest(room, deviceId, characterFlow, photos, network, scope)
         guest = newGuest
         // Estado inicial síncrono (mesmo motivo do host): a tela da sala abre logo depois.
         _session.value = RoomState(
@@ -146,6 +148,7 @@ class RoomManager(
                     status = s.status,
                     members = s.members.values.toList(),
                     ownPlayerId = deviceId,
+                    problem = s.problem,
                 )
             }
         }

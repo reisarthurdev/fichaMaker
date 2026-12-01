@@ -32,6 +32,7 @@ import kotlin.coroutines.resume
 internal class RoomDiscovery(
     private val nsd: NsdManager,
     wifi: WifiManager?,
+    private val network: LocalNetwork,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -86,7 +87,7 @@ internal class RoomDiscovery(
         beaconJob = scope.launch {
             launch {
                 runCatching {
-                    listenForBeacons { room ->
+                    listenForBeacons(network) { room ->
                         beaconRooms.update { it + (room.id to (room to System.currentTimeMillis())) }
                     }
                 }

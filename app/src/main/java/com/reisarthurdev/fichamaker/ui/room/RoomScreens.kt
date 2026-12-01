@@ -65,9 +65,9 @@ fun rememberRoomManager(): RoomManager {
 
 fun RoomState.statusText(): String = when {
     // O IP fica à vista para quem não vê a sala aparecer sozinha poder entrar digitando.
-    isHost -> (hostAddresses.firstOrNull()?.let { "IP $it • " }.orEmpty()) + "${members.count { it.online }} online"
+    isHost -> (hostAddresses.firstOrNull()?.let { "IP $it • " } ?: "Sem Wi-Fi • ") + "${members.count { it.online }} online"
     status == RoomStatus.CONNECTING -> "Conectando…"
-    status == RoomStatus.RECONNECTING -> "Conexão perdida, tentando de novo…"
+    status == RoomStatus.RECONNECTING -> problem ?: "Conexão perdida, tentando de novo…"
     status == RoomStatus.CLOSED -> "Sala fechada pelo mestre"
     else -> "Conectado"
 }
