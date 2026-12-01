@@ -83,11 +83,8 @@ data class DiscoveredRoom(
     val name: String,
     /** Nome do serviço no mDNS; usado para saber quando o anúncio some. */
     val serviceName: String,
-    /** IP no Wi-Fi; vazio quando a sala só foi achada por perto (Bluetooth). */
     val host: String,
     val port: Int,
-    /** Chave da sala no anúncio por perto; null se ela não foi vista por lá. */
-    val nearbyKey: String? = null,
 )
 
 enum class RoomStatus { CONNECTING, CONNECTED, RECONNECTING, CLOSED }
@@ -113,8 +110,4 @@ data class RoomState(
     val hostAddresses: List<String> = emptyList(),
     /** Motivo da última falha de conexão (só para o jogador). */
     val problem: String? = null,
-    /** Mestre: a sala também está sendo anunciada por perto (Bluetooth/Wi-Fi Direct). */
-    val nearbyActive: Boolean = false,
-    /** Jogador: conectado pela ligação direta em vez do Wi-Fi. */
-    val viaNearby: Boolean = false,
 )

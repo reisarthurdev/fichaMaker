@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.net.InetSocketAddress
 import java.net.ServerSocket
+import java.net.Socket
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -36,7 +37,7 @@ internal class RoomHost(private val roomName: String, parentScope: CoroutineScop
     private class Entry(val data: MemberData, val photoBytes: ByteArray?, val lastSeen: Long)
 
     private val entries = MutableStateFlow<Map<String, Entry>>(emptyMap())
-    private val connections = ConcurrentHashMap<String, RoomLink>()
+    private val connections = ConcurrentHashMap<String, Connection>()
 
     private val _members = MutableStateFlow<List<RoomMember>>(emptyList())
     val members: StateFlow<List<RoomMember>> = _members.asStateFlow()
@@ -45,9 +46,7 @@ internal class RoomHost(private val roomName: String, parentScope: CoroutineScop
         scope.launch {
             while (isActive) {
                 val socket = runCatching { server.accept() }.getOrNull() ?: break
-                socket.tcpNoDelay = true
-                socket.soTimeout = 30_000 // jogador manda ping a cada 5 s; 30 s de silêncio = conexão morta
-                launch { handle(Connection(socket)) }
+                launch { handle(socket) }
             }
         }
         // Vigia: quem ficou 20 s sem mandar nada (nem ping) é marcado como offline.
@@ -62,16 +61,14 @@ internal class RoomHost(private val roomName: String, parentScope: CoroutineScop
         }
     }
 
-    /** Jogador que chegou por conexão direta (Bluetooth/Wi-Fi Direct) em vez do Wi-Fi. */
-    fun accept(link: RoomLink) {
-        scope.launch { handle(link) }
-    }
-
-    private suspend fun handle(connection: RoomLink) {
+    private suspend fun handle(socket: Socket) {
+        socket.tcpNoDelay = true
+        socket.soTimeout = 30_000 // jogador manda ping a cada 5 s; 30 s de silêncio = conexão morta
+        val connection = Connection(socket)
         var playerId: String? = null
         try {
             while (true) {
-                val message = connection.receive() ?: break
+                val message = connection.read() ?: break
                 when (message) {
                     is RoomMessage.Join -> {
                         val id = message.playerId
@@ -140,7 +137,7 @@ internal class RoomHost(private val roomName: String, parentScope: CoroutineScop
     }
 
     private fun broadcast(message: RoomMessage, except: String? = null) {
-        val line = encodeMessage(message) // serializa uma vez só para todos
+        val line = Connection.encode(message) // serializa uma vez só para todos
         connections.forEach { (id, connection) ->
             if (id != except) scope.launch { runCatching { connection.sendRaw(line) } }
         }
@@ -148,7 +145,7 @@ internal class RoomHost(private val roomName: String, parentScope: CoroutineScop
 
     /** Avisa os jogadores, derruba as conexões e para o servidor. */
     suspend fun close() {
-        val line = encodeMessage(RoomMessage.Closed)
+        val line = Connection.encode(RoomMessage.Closed)
         withTimeoutOrNull(1_500) {
             connections.values.forEach { runCatching { it.sendRaw(line) } }
         }
