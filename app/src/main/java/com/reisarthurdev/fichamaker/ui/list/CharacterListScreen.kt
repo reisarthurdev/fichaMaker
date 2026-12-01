@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -96,6 +97,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.LifecycleStartEffect
 import com.reisarthurdev.fichamaker.data.room.DiscoveredRoom
+import com.reisarthurdev.fichamaker.data.room.nearbyPermissions
 import com.reisarthurdev.fichamaker.data.room.RoomState
 import com.reisarthurdev.fichamaker.ui.room.rememberRoomManager
 import com.reisarthurdev.fichamaker.ui.room.statusText
@@ -146,6 +148,16 @@ fun CharacterListScreen(
     val joinableRooms = discovered.filterNot { it.id == session?.roomId }
 
     // Procura salas só enquanto a tela inicial está visível.
+    // "Dispositivos próximos": sem ela a sala só funciona pelo Wi-Fi. Pede uma vez por abertura do app.
+    val nearbyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        rooms.retryNearbyDiscovery()
+    }
+    LaunchedEffect(Unit) {
+        if (!rooms.nearbyAllowed && !rooms.nearbyPermissionAsked) {
+            rooms.nearbyPermissionAsked = true
+            nearbyPermission.launch(nearbyPermissions())
+        }
+    }
     LifecycleStartEffect(rooms) {
         rooms.startDiscovery()
         onStopOrDispose { rooms.stopDiscovery() }
@@ -504,12 +516,18 @@ private fun SessionBanner(state: RoomState, onOpen: () -> Unit) {
 private fun RoomCard(room: DiscoveredRoom, onClick: () -> Unit) {
     OutlinedCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Wifi, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            // Ícone mostra por onde a sala foi achada: Wi-Fi ou só por perto (Bluetooth).
+            val onlyNearby = room.host.isBlank()
+            Icon(
+                if (onlyNearby) Icons.Filled.Bluetooth else Icons.Filled.Wifi,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+            )
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 Text(room.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    "Na sua rede • toque para entrar",
+                    if (onlyNearby) "Por perto • toque para entrar" else "Na sua rede • toque para entrar",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

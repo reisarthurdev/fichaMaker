@@ -15,19 +15,35 @@ internal val roomJson = Json {
     classDiscriminator = "type"
 }
 
+/**
+ * Canal de mensagens entre mestre e jogador, seja qual for o meio:
+ * TCP pelo Wi-Fi ([Connection]) ou conexão direta entre celulares ([NearbyLink]).
+ */
+internal interface RoomLink {
+    /** Envia uma mensagem já serializada (útil para repassar a mesma linha a vários jogadores). */
+    suspend fun sendRaw(line: String)
+
+    suspend fun send(message: RoomMessage) = sendRaw(encodeMessage(message))
+
+    /** Espera a próxima mensagem; null quando o outro lado fecha. */
+    suspend fun receive(): RoomMessage?
+
+    fun close()
+}
+
+internal fun encodeMessage(message: RoomMessage): String = roomJson.encodeToString(RoomMessage.serializer(), message)
+
+internal fun decodeMessage(line: String): RoomMessage = roomJson.decodeFromString(RoomMessage.serializer(), line)
+
 /** Leitura e escrita de [RoomMessage] num socket TCP, uma mensagem por linha. */
-internal class Connection(private val socket: Socket) {
+internal class Connection(private val socket: Socket) : RoomLink {
     private val reader = socket.getInputStream().bufferedReader(Charsets.UTF_8)
     private val writer = socket.getOutputStream().bufferedWriter(Charsets.UTF_8)
     private val writeLock = Mutex() // várias corrotinas podem enviar ao mesmo tempo
 
-    /** Bloqueia até chegar uma mensagem; null quando o outro lado fecha. Chamar em Dispatchers.IO. */
-    fun read(): RoomMessage? = reader.readLine()?.let { roomJson.decodeFromString(RoomMessage.serializer(), it) }
+    override suspend fun receive(): RoomMessage? = withContext(Dispatchers.IO) { reader.readLine()?.let(::decodeMessage) }
 
-    suspend fun send(message: RoomMessage) = sendRaw(encode(message))
-
-    /** Envia uma mensagem já serializada (útil para repassar a mesma linha a vários jogadores). */
-    suspend fun sendRaw(line: String) = writeLock.withLock {
+    override suspend fun sendRaw(line: String) = writeLock.withLock {
         withContext(Dispatchers.IO) {
             writer.write(line)
             writer.newLine()
@@ -35,12 +51,8 @@ internal class Connection(private val socket: Socket) {
         }
     }
 
-    fun close() {
+    override fun close() {
         runCatching { socket.close() }
-    }
-
-    companion object {
-        fun encode(message: RoomMessage): String = roomJson.encodeToString(RoomMessage.serializer(), message)
     }
 }
 

@@ -28,6 +28,7 @@ import java.net.ConnectException
 import java.net.NoRouteToHostException
 import java.net.Socket
 import java.net.SocketTimeoutException
+import java.io.IOException
 
 /**
  * Lado do jogador: conecta na sala, manda a ficha escolhida e cada alteração dela,
@@ -42,6 +43,7 @@ internal class RoomGuest(
     private val character: Flow<Character?>,
     private val photos: PhotoStorage,
     private val network: LocalNetwork,
+    private val nearby: NearbyRooms,
     parentScope: CoroutineScope,
 ) {
     private val scope = CoroutineScope(parentScope.coroutineContext + SupervisorJob() + Dispatchers.IO)
@@ -52,12 +54,13 @@ internal class RoomGuest(
         val members: Map<String, RoomMember>,
         /** Por que a última tentativa de conexão falhou (mostrado na tela da sala). */
         val problem: String? = null,
+        val viaNearby: Boolean = false,
     )
 
     private val _state = MutableStateFlow(State(RoomStatus.CONNECTING, room.name, emptyMap()))
     val state: StateFlow<State> = _state.asStateFlow()
 
-    @Volatile private var connection: Connection? = null
+    @Volatile private var connection: RoomLink? = null
     @Volatile private var closed = false
 
     fun start() {
@@ -79,12 +82,7 @@ internal class RoomGuest(
     }
 
     private suspend fun connectOnce() = coroutineScope {
-        val socket = Socket()
-        network.bind(socket) // vai pelo Wi-Fi mesmo se o Android preferir os dados móveis
-        socket.connect(InetSocketAddress(room.host, room.port), 5_000)
-        socket.tcpNoDelay = true
-        socket.soTimeout = 30_000
-        val conn = Connection(socket)
+        val conn = openLink()
         connection = conn
         try {
             val first = character.filterNotNull().first()
@@ -109,7 +107,7 @@ internal class RoomGuest(
             }
             try {
                 while (true) {
-                    val message = withContext(Dispatchers.IO) { conn.read() } ?: break
+                    val message = conn.receive() ?: break
                     if (!handle(message)) break
                 }
             } finally {
@@ -122,10 +120,57 @@ internal class RoomGuest(
         }
     }
 
+    /**
+     * Abre a ligação com o mestre: primeiro pelo Wi-Fi (mais rápido); se a rede barrar e a sala
+     * estiver anunciada por perto, conecta direto no celular dele (Bluetooth/Wi-Fi Direct).
+     */
+    private suspend fun openLink(): RoomLink {
+        var wifiError: Exception? = null
+        if (room.host.isNotBlank()) {
+            try {
+                return openTcp().also { viaNearby(false) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                wifiError = e
+                _state.update { it.copy(problem = describe(e) + if (room.nearbyKey != null) ". Tentando por perto…" else "") }
+            }
+        }
+        val key = room.nearbyKey ?: throw wifiError ?: IOException("Sala sem endereço")
+        if (!nearby.hasPermissions) throw IOException("Permita \"Dispositivos próximos\" para conectar direto no celular do mestre")
+        nearby.acquireDiscovery(DISCOVERY_USER)
+        try {
+            val found = nearby.awaitRoom(key, NEARBY_SEARCH_MS)
+                ?: throw IOException("Sala não encontrada por perto: chegue mais perto do celular do mestre")
+            return nearby.connect(found.endpointId).also { viaNearby(true) }
+        } finally {
+            // Buscar enquanto conectado deixa a ligação instável: para assim que termina a tentativa.
+            nearby.releaseDiscovery(DISCOVERY_USER)
+        }
+    }
+
+    private fun viaNearby(value: Boolean) = _state.update { it.copy(viaNearby = value) }
+
+    private suspend fun openTcp(): RoomLink = withContext(Dispatchers.IO) {
+        val socket = Socket()
+        try {
+            network.bind(socket) // vai pelo Wi-Fi mesmo se o Android preferir os dados móveis
+            // Com plano B disponível, desiste do Wi-Fi mais cedo.
+            socket.connect(InetSocketAddress(room.host, room.port), if (room.nearbyKey != null) 3_000 else 5_000)
+            socket.tcpNoDelay = true
+            socket.soTimeout = 30_000
+            Connection(socket)
+        } catch (e: Exception) {
+            runCatching { socket.close() }
+            throw e
+        }
+    }
+
     /** Aplica uma mensagem do mestre. Devolve false quando a sala acabou. */
     private fun handle(message: RoomMessage): Boolean {
         when (message) {
             is RoomMessage.Snapshot -> _state.value = State(
+                viaNearby = _state.value.viaNearby,
                 problem = null,
                 status = RoomStatus.CONNECTED,
                 roomName = message.roomName,
@@ -163,7 +208,13 @@ internal class RoomGuest(
             "Não foi possível alcançar ${room.host}"
         }
         is NoRouteToHostException -> "Sem caminho até ${room.host}: estão no mesmo Wi-Fi?"
-        else -> "Conexão com ${room.host} caiu"
+        is IOException -> e.message ?: "Conexão com a sala caiu"
+        else -> "Conexão com a sala caiu"
+    }
+
+    private companion object {
+        const val DISCOVERY_USER = "guest"
+        const val NEARBY_SEARCH_MS = 15_000L
     }
 
     /** O nome do arquivo de foto só existe neste aparelho; a foto vai separada, em Base64. */

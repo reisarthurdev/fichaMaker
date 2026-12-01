@@ -13,7 +13,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -36,6 +39,7 @@ class RoomManager(
     private val prefs = context.getSharedPreferences("rooms", Context.MODE_PRIVATE)
     private val network = LocalNetwork(context.applicationContext)
     private val discovery = RoomDiscovery(nsd, context.applicationContext.getSystemService(WifiManager::class.java), network)
+    private val nearby = NearbyRooms(context.applicationContext)
     private val lock = Mutex()
 
     /** Id fixo deste aparelho: se a conexão cair e voltar, o mestre reconhece o mesmo jogador. */
@@ -47,7 +51,31 @@ class RoomManager(
         get() = prefs.getString(KEY_MASTER_NAME, "").orEmpty()
         set(value) = prefs.edit().putString(KEY_MASTER_NAME, value).apply()
 
-    val discoveredRooms: StateFlow<List<DiscoveredRoom>> = discovery.rooms
+    /**
+     * Salas achadas pelo Wi-Fi e por perto, juntas. A mesma sala vista dos dois jeitos vira um item só,
+     * que tenta o Wi-Fi primeiro e a ligação direta se a rede barrar.
+     */
+    val discoveredRooms: StateFlow<List<DiscoveredRoom>> =
+        combine(discovery.rooms, nearby.rooms) { wifi, near -> mergeRooms(wifi, near.values) }
+            .stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    private fun mergeRooms(wifi: List<DiscoveredRoom>, near: Collection<NearbyRoom>): List<DiscoveredRoom> {
+        val merged = wifi.map { room ->
+            val key = roomKey(room.id)
+            if (near.any { it.key == key }) room.copy(nearbyKey = key) else room
+        }
+        val onlyNear = near
+            .filter { n -> wifi.none { roomKey(it.id) == n.key } }
+            .distinctBy { it.key }
+            .map { DiscoveredRoom(id = "nearby-${it.key}", name = it.name, serviceName = "", host = "", port = 0, nearbyKey = it.key) }
+        return merged + onlyNear
+    }
+
+    /** O mestre anuncia por perto; quem ainda não deu a permissão fica só no Wi-Fi. */
+    val nearbyAllowed: Boolean get() = nearby.hasPermissions
+
+    /** Já pedimos a permissão de "Dispositivos próximos" nesta execução? Evita pedir a cada volta à tela. */
+    var nearbyPermissionAsked = false
 
     private val _session = MutableStateFlow<RoomState?>(null)
     val session: StateFlow<RoomState?> = _session.asStateFlow()
@@ -58,9 +86,21 @@ class RoomManager(
     private var sessionJob: Job? = null
     private var beaconJob: Job? = null
 
-    fun startDiscovery() = discovery.start()
+    fun startDiscovery() {
+        discovery.start()
+        nearby.acquireDiscovery(DISCOVERY_USER)
+    }
 
-    fun stopDiscovery() = discovery.stop()
+    /** Depois de o usuário dar a permissão: liga a busca por perto que antes não pôde começar. */
+    fun retryNearbyDiscovery() {
+        nearby.releaseDiscovery(DISCOVERY_USER)
+        nearby.acquireDiscovery(DISCOVERY_USER)
+    }
+
+    fun stopDiscovery() {
+        discovery.stop()
+        nearby.releaseDiscovery(DISCOVERY_USER)
+    }
 
     /** Cria a sala "Sala de [nome]" e anuncia na rede. */
     suspend fun host(masterName: String): Result<Unit> = lock.withLock {
@@ -92,6 +132,8 @@ class RoomManager(
             beaconJob = scope.launch {
                 runCatching { sendBeacons(Beacon(id = roomId, name = roomName, port = newHost.port), network) }
             }
+            // Plano B: anuncia também por perto, para redes que não deixam os celulares se verem.
+            val nearbyActive = nearby.startAdvertising(roomId, roomName) { link -> newHost.accept(link) }
             // Só IPs do Wi-Fi/hotspot; com a porta junto se não for a padrão.
             val addresses = network.hostAddresses().map { if (newHost.port == ROOM_PORT) it else "$it:${newHost.port}" }
 
@@ -104,6 +146,7 @@ class RoomManager(
                 members = emptyList(),
                 ownPlayerId = null,
                 hostAddresses = addresses,
+                nearbyActive = nearbyActive,
             )
             sessionJob = scope.launch {
                 newHost.members.collect { members ->
@@ -115,6 +158,7 @@ class RoomManager(
                         members = members,
                         ownPlayerId = null,
                         hostAddresses = addresses,
+                        nearbyActive = nearbyActive,
                     )
                 }
             }
@@ -127,7 +171,7 @@ class RoomManager(
         val characterFlow = repository.characters
             .map { list -> list?.firstOrNull { it.id == characterId } }
             .distinctUntilChanged()
-        val newGuest = RoomGuest(room, deviceId, characterFlow, photos, network, scope)
+        val newGuest = RoomGuest(room, deviceId, characterFlow, photos, network, nearby, scope)
         guest = newGuest
         // Estado inicial síncrono (mesmo motivo do host): a tela da sala abre logo depois.
         _session.value = RoomState(
@@ -149,6 +193,7 @@ class RoomManager(
                     members = s.members.values.toList(),
                     ownPlayerId = deviceId,
                     problem = s.problem,
+                    viaNearby = s.viaNearby,
                 )
             }
         }
@@ -181,6 +226,7 @@ class RoomManager(
         beaconJob = null
         registration?.let { runCatching { nsd.unregisterService(it) } }
         registration = null
+        if (host != null) nearby.stopAdvertising()
         host?.close()
         host = null
         guest?.leave()
@@ -191,5 +237,6 @@ class RoomManager(
     private companion object {
         const val KEY_DEVICE_ID = "device_id"
         const val KEY_MASTER_NAME = "master_name"
+        const val DISCOVERY_USER = "home"
     }
 }
