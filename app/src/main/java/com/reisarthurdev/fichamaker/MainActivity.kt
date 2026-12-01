@@ -137,7 +137,7 @@ private fun AppNavHost() {
     ) {
         composable("list") {
             CharacterListScreen(
-                onCreate = { nav.navigate("editor/$NEW_CHARACTER_ID") },
+                onCreate = { type -> nav.navigate("editor/$NEW_CHARACTER_ID?type=${type.name}") },
                 onOpen = { id -> nav.navigate("editor/$id") },
                 onOpenRoom = { nav.navigate("room") { launchSingleTop = true } },
                 onOpenSettings = { nav.navigate("settings") { launchSingleTop = true } },
@@ -162,8 +162,16 @@ private fun AppNavHost() {
             )
         }
         composable(
-            route = "editor/{id}",
-            arguments = listOf(navArgument("id") { type = NavType.StringType }),
+            route = "editor/{id}?type={type}",
+            arguments = listOf(
+                navArgument("id") { type = NavType.StringType },
+                // Só usado ao criar: qual tipo de ficha nova abrir.
+                navArgument("type") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+            ),
         ) {
             EditorScreen(onClose = { nav.popBackStack() })
         }

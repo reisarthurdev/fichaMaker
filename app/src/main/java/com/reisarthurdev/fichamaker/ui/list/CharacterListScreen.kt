@@ -71,7 +71,11 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.reisarthurdev.fichamaker.data.model.Character
-import com.reisarthurdev.fichamaker.data.rules.CharacterStats
+import com.reisarthurdev.fichamaker.data.rules.summary
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.filled.Whatshot
+import androidx.compose.material.icons.filled.Pets
+import com.reisarthurdev.fichamaker.data.model.SheetType
 import com.reisarthurdev.fichamaker.ui.components.Avatar
 import com.reisarthurdev.fichamaker.ui.components.CollapsingTitleTopBar
 import com.reisarthurdev.fichamaker.ui.components.ExpandableFab
@@ -116,7 +120,7 @@ import java.io.File
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CharacterListScreen(
-    onCreate: () -> Unit,
+    onCreate: (SheetType) -> Unit,
     onOpen: (String) -> Unit,
     onOpenRoom: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -130,6 +134,7 @@ fun CharacterListScreen(
     var pendingSave by remember { mutableStateOf<Character?>(null) }
     var fabExpanded by rememberSaveable { mutableStateOf(false) }
     var showCreateRoom by remember { mutableStateOf(false) }
+    var choosingSheetType by remember { mutableStateOf(false) }
     var joiningRoom by remember { mutableStateOf<DiscoveredRoom?>(null) }
     var askingAddress by remember { mutableStateOf(false) }
     var joiningAddress by remember { mutableStateOf<String?>(null) }
@@ -200,7 +205,7 @@ fun CharacterListScreen(
                         FabMenuItem("Entrar por IP", Icons.Filled.Lan) { askingAddress = true },
                         FabMenuItem("Criar sala", Icons.Filled.Groups) { showCreateRoom = true },
                         FabMenuItem("Importar ficha", Icons.Filled.FileOpen) { importLauncher.launch(arrayOf("*/*")) },
-                        FabMenuItem("Criar ficha", Icons.Filled.PersonAdd, onCreate),
+                        FabMenuItem("Criar ficha", Icons.Filled.PersonAdd) { choosingSheetType = true },
                     ),
                 )
             },
@@ -272,6 +277,16 @@ fun CharacterListScreen(
                 }
             }
         }
+    }
+
+    if (choosingSheetType) {
+        SheetTypeDialog(
+            onDismiss = { choosingSheetType = false },
+            onPick = { type ->
+                choosingSheetType = false
+                onCreate(type)
+            },
+        )
     }
 
     if (showCreateRoom) {
@@ -385,7 +400,7 @@ private fun CharacterCard(
     onSaveFile: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val stats = remember(character) { CharacterStats(character) }
+    val summary = remember(character) { character.summary() }
     var menuOpen by remember { mutableStateOf(false) }
 
     ElevatedCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
@@ -400,15 +415,15 @@ private fun CharacterCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    "${stats.race.name} • ${stats.dndClass.name} ${stats.level}",
+                    summary.subtitle,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (character.subclass.isNotBlank()) {
+                summary.detail?.let { detail ->
                     Text(
-                        character.subclass,
+                        detail,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -416,8 +431,8 @@ private fun CharacterCard(
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatPill(Icons.Filled.Favorite, "${stats.currentHp}/${stats.maxHp}")
-                    StatPill(Icons.Filled.Shield, "CA ${stats.armorClass}")
+                    StatPill(Icons.Filled.Favorite, "${summary.currentHp}/${summary.maxHp}")
+                    StatPill(Icons.Filled.Shield, "${summary.defenseLabel} ${summary.defenseValue}")
                 }
             }
             Box {
@@ -433,7 +448,7 @@ private fun CharacterCard(
             }
         }
         LinearProgressIndicator(
-            progress = { stats.currentHp.toFloat() / stats.maxHp },
+            progress = { summary.hpFraction },
             modifier = Modifier.fillMaxWidth().height(4.dp),
         )
     }
@@ -530,6 +545,40 @@ private fun CreateRoomDialog(initialName: String, onDismiss: () -> Unit, onCreat
     )
 }
 
+/** "Criar ficha": escolhe o sistema antes de abrir o modelo vazio. */
+@Composable
+private fun SheetTypeDialog(onDismiss: () -> Unit, onPick: (SheetType) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Filled.PersonAdd, contentDescription = null) },
+        title = { Text("Tipo de ficha") },
+        text = {
+            Column {
+                SheetType.entries.forEach { type ->
+                    ListItem(
+                        headlineContent = { Text(type.label) },
+                        supportingContent = { Text(type.description) },
+                        leadingContent = { Icon(type.icon, contentDescription = null) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier
+                            .clip(MaterialTheme.shapes.medium)
+                            .clickable { onPick(type) },
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+    )
+}
+
+/** Ícone de cada tipo de ficha. */
+private val SheetType.icon: ImageVector
+    get() = when (this) {
+        SheetType.DND -> Icons.Filled.Shield
+        SheetType.MONSTER -> Icons.Filled.Pets
+        SheetType.FM -> Icons.Filled.Whatshot
+    }
+
 /** Escolha da ficha com que o jogador entra na sala. */
 @Composable
 private fun PickCharacterDialog(
@@ -552,10 +601,10 @@ private fun PickCharacterDialog(
                     )
                     Spacer(Modifier.height(8.dp))
                     characters.forEach { character ->
-                        val stats = remember(character) { CharacterStats(character) }
+                        val summary = remember(character) { character.summary() }
                         ListItem(
                             headlineContent = { Text(character.name) },
-                            supportingContent = { Text("${stats.race.name} • ${stats.dndClass.name} ${stats.level}") },
+                            supportingContent = { Text(summary.subtitle) },
                             leadingContent = { Avatar(character.photoFile, character.name, 40.dp) },
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                             modifier = Modifier.clickable { onPick(character) },

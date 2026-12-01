@@ -53,7 +53,7 @@ import com.reisarthurdev.fichamaker.data.room.RoomManager
 import com.reisarthurdev.fichamaker.data.room.RoomMember
 import com.reisarthurdev.fichamaker.data.room.RoomState
 import com.reisarthurdev.fichamaker.data.room.RoomStatus
-import com.reisarthurdev.fichamaker.data.rules.CharacterStats
+import com.reisarthurdev.fichamaker.data.rules.summary
 import com.reisarthurdev.fichamaker.ui.components.AvatarImage
 import kotlinx.coroutines.launch
 
@@ -176,7 +176,7 @@ fun RoomScreen(onBack: () -> Unit, onOpenMember: (String) -> Unit) {
 
 @Composable
 private fun MemberCard(member: RoomMember, isYou: Boolean, onClick: () -> Unit) {
-    val stats = remember(member.character) { CharacterStats(member.character) }
+    val summary = remember(member.character) { member.character.summary() }
     ElevatedCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Box {
@@ -192,7 +192,7 @@ private fun MemberCard(member: RoomMember, isYou: Boolean, onClick: () -> Unit) 
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    "${stats.race.name} • ${stats.dndClass.name} ${stats.level}" +
+                    summary.subtitle +
                         member.character.playerName.takeIf { it.isNotBlank() }?.let { " • $it" }.orEmpty(),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -201,9 +201,9 @@ private fun MemberCard(member: RoomMember, isYou: Boolean, onClick: () -> Unit) 
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Favorite, contentDescription = "PV", modifier = Modifier.size(14.dp))
-                    Text("${stats.currentHp}/${stats.maxHp}", style = MaterialTheme.typography.labelLarge)
-                    Icon(Icons.Filled.Shield, contentDescription = "CA", modifier = Modifier.size(14.dp))
-                    Text("${stats.armorClass}", style = MaterialTheme.typography.labelLarge)
+                    Text("${summary.currentHp}/${summary.maxHp}", style = MaterialTheme.typography.labelLarge)
+                    Icon(Icons.Filled.Shield, contentDescription = summary.defenseLabel, modifier = Modifier.size(14.dp))
+                    Text("${summary.defenseValue}", style = MaterialTheme.typography.labelLarge)
                     if (!member.online) {
                         Text("offline", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
                     }
@@ -211,7 +211,7 @@ private fun MemberCard(member: RoomMember, isYou: Boolean, onClick: () -> Unit) 
             }
         }
         LinearProgressIndicator(
-            progress = { stats.currentHp.toFloat() / stats.maxHp },
+            progress = { summary.hpFraction },
             modifier = Modifier.fillMaxWidth().height(4.dp),
         )
     }

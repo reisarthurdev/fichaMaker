@@ -340,7 +340,7 @@ private fun SkillRow(
  * (botões + e −) aparecem na hora.
  */
 @Composable
-private fun rememberRollingValue(target: Int, rollKey: Int): Int {
+internal fun rememberRollingValue(target: Int, rollKey: Int): Int {
     var shown by remember { mutableIntStateOf(target) }
     var lastRollKey by remember { mutableIntStateOf(rollKey) }
     LaunchedEffect(target, rollKey) {

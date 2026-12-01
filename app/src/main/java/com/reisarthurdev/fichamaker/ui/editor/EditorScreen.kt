@@ -16,6 +16,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Backpack
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Pets
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.outlined.AutoStories
@@ -48,17 +52,51 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.reisarthurdev.fichamaker.data.model.Character
+import com.reisarthurdev.fichamaker.data.model.SheetType
 import com.reisarthurdev.fichamaker.data.rules.CharacterStats
+import com.reisarthurdev.fichamaker.ui.editor.fm.FmPage
+import com.reisarthurdev.fichamaker.ui.editor.monster.MonsterPage
 import kotlinx.coroutines.launch
 
-private enum class EditorTab(val label: String, val icon: ImageVector) {
-    BASICS("Básico", Icons.Filled.Person),
-    ABILITIES("Atributos", Icons.Outlined.FitnessCenter),
-    COMBAT("Combate", Icons.Filled.Shield),
-    INVENTORY("Inventário", Icons.Filled.Backpack),
-    SPELLS("Magias", Icons.Filled.AutoAwesome),
-    STORY("História", Icons.Outlined.AutoStories),
+/** Uma aba do editor. Cada tipo de ficha tem sua lista; a 1ª é sempre a do nome. */
+private data class EditorPage(val label: String, val icon: ImageVector)
+
+private val dndPages = listOf(
+    EditorPage("Básico", Icons.Filled.Person),
+    EditorPage("Atributos", Icons.Outlined.FitnessCenter),
+    EditorPage("Combate", Icons.Filled.Shield),
+    EditorPage("Inventário", Icons.Filled.Backpack),
+    EditorPage("Magias", Icons.Filled.AutoAwesome),
+    EditorPage("História", Icons.Outlined.AutoStories),
+)
+
+private val monsterPages = listOf(
+    EditorPage("Básico", Icons.Filled.Pets),
+    EditorPage("Atributos", Icons.Outlined.FitnessCenter),
+    EditorPage("Combate", Icons.Filled.Shield),
+    EditorPage("Ações", Icons.Filled.Bolt),
+    EditorPage("Notas", Icons.Outlined.AutoStories),
+)
+
+private val fmPages = listOf(
+    EditorPage("Básico", Icons.Filled.Person),
+    EditorPage("Atributos", Icons.Outlined.FitnessCenter),
+    EditorPage("Combate", Icons.Filled.Shield),
+    EditorPage("Técnica", Icons.Filled.Whatshot),
+    EditorPage("Habilidades", Icons.Filled.Star),
+    EditorPage("Inventário", Icons.Filled.Backpack),
+    EditorPage("História", Icons.Outlined.AutoStories),
+)
+
+private fun pagesFor(type: SheetType) = when (type) {
+    SheetType.DND -> dndPages
+    SheetType.MONSTER -> monsterPages
+    SheetType.FM -> fmPages
 }
+
+/** Aba do nome: é para onde o aviso "Ficha sem nome" leva. */
+private const val NAME_PAGE = 0
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -67,9 +105,10 @@ fun EditorScreen(
     viewModel: EditorViewModel = viewModel(factory = EditorViewModel.Factory),
 ) {
     val character by viewModel.draft.collectAsStateWithLifecycle()
-    val stats = remember(character) { CharacterStats(character) }
+    // O tipo não muda depois de criada a ficha, então as abas também não.
+    val pages = pagesFor(character.sheetType)
     // Pager guarda a aba atual (sobrevive a rotação) e permite trocar de aba arrastando o dedo.
-    val pagerState = rememberPagerState(pageCount = { EditorTab.entries.size })
+    val pagerState = rememberPagerState(pageCount = { pages.size })
     var showDiscardDialog by remember { mutableStateOf(false) }
     var nameError by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
@@ -128,10 +167,10 @@ fun EditorScreen(
                     },
                 )
                 ScrollableTabRow(selectedTabIndex = pagerState.currentPage, edgePadding = 8.dp) {
-                    EditorTab.entries.forEach { t ->
+                    pages.forEachIndexed { index, t ->
                         Tab(
-                            selected = pagerState.currentPage == t.ordinal,
-                            onClick = { scope.launch { pagerState.animateScrollToPage(t.ordinal) } },
+                            selected = pagerState.currentPage == index,
+                            onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
                             text = { Text(t.label) },
                             icon = { Icon(t.icon, contentDescription = null) },
                         )
@@ -152,30 +191,17 @@ fun EditorScreen(
                 .consumeWindowInsets(padding)
                 .imePadding(),
         ) { page ->
-            when (EditorTab.entries[page]) {
-                EditorTab.BASICS -> BasicsTab(
-                    character = character,
-                    stats = stats,
-                    onUpdate = onUpdate,
-                    nameError = nameError,
-                    onPickPhoto = {
-                        pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    },
-                    onRemovePhoto = viewModel::removePhoto,
-                    modifier = modifier,
-                )
-                EditorTab.ABILITIES -> AbilitiesTab(character, stats, onUpdate, modifier)
-                EditorTab.COMBAT -> CombatTab(character, stats, onUpdate, onLongRest = viewModel::longRest, modifier = modifier)
-                EditorTab.INVENTORY -> InventoryTab(
-                    character = character,
-                    stats = stats,
-                    onUpdate = onUpdate,
-                    onAddItem = { viewModel.addItem(it) },
-                    onAddStartingEquipment = viewModel::addStartingEquipment,
-                    modifier = modifier,
-                )
-                EditorTab.SPELLS -> SpellsTab(character, stats, onUpdate, modifier)
-                EditorTab.STORY -> StoryTab(character, onUpdate, modifier)
+            val identity = SheetIdentity(
+                nameError = nameError,
+                onPickPhoto = {
+                    pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                },
+                onRemovePhoto = viewModel::removePhoto,
+            )
+            when (character.sheetType) {
+                SheetType.DND -> DndPage(page, character, viewModel, identity, modifier)
+                SheetType.MONSTER -> MonsterPage(page, character, onUpdate, identity, modifier)
+                SheetType.FM -> FmPage(page, character, onUpdate, identity, modifier)
             }
         }
     }
@@ -189,7 +215,7 @@ fun EditorScreen(
             confirmButton = {
                 Button(onClick = {
                     showDiscardDialog = false
-                    scope.launch { pagerState.animateScrollToPage(EditorTab.BASICS.ordinal) }
+                    scope.launch { pagerState.animateScrollToPage(NAME_PAGE) }
                 }) { Text("Cancelar") }
             },
             dismissButton = {
@@ -199,5 +225,35 @@ fun EditorScreen(
                 }) { Text("Descartar") }
             },
         )
+    }
+}
+
+/** Páginas da ficha de D&D, na ordem de [dndPages]. */
+@Composable
+private fun DndPage(page: Int, character: Character, viewModel: EditorViewModel, identity: SheetIdentity, modifier: Modifier) {
+    val stats = remember(character) { CharacterStats(character) }
+    val onUpdate = viewModel::update
+    when (page) {
+        0 -> BasicsTab(
+            character = character,
+            stats = stats,
+            onUpdate = onUpdate,
+            nameError = identity.nameError,
+            onPickPhoto = identity.onPickPhoto,
+            onRemovePhoto = identity.onRemovePhoto,
+            modifier = modifier,
+        )
+        1 -> AbilitiesTab(character, stats, onUpdate, modifier)
+        2 -> CombatTab(character, stats, onUpdate, onLongRest = viewModel::longRest, modifier = modifier)
+        3 -> InventoryTab(
+            character = character,
+            stats = stats,
+            onUpdate = onUpdate,
+            onAddItem = { viewModel.addItem(it) },
+            onAddStartingEquipment = viewModel::addStartingEquipment,
+            modifier = modifier,
+        )
+        4 -> SpellsTab(character, stats, onUpdate, modifier)
+        else -> StoryTab(character, onUpdate, modifier)
     }
 }

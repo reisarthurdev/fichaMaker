@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.reisarthurdev.fichamaker.data.model.Ability
 import com.reisarthurdev.fichamaker.data.model.Character
+import com.reisarthurdev.fichamaker.data.model.SheetType
 import com.reisarthurdev.fichamaker.data.model.Skill
 import com.reisarthurdev.fichamaker.data.rules.CharacterStats
 import com.reisarthurdev.fichamaker.data.rules.Rules
@@ -43,6 +44,15 @@ import com.reisarthurdev.fichamaker.ui.components.TabColumn
  */
 @Composable
 fun SheetViewer(character: Character, photo: ByteArray?, modifier: Modifier = Modifier) {
+    when (character.sheetType) {
+        SheetType.DND -> DndSheetViewer(character, photo, modifier)
+        SheetType.MONSTER -> MonsterSheetViewer(character, photo, modifier)
+        SheetType.FM -> FmSheetViewer(character, photo, modifier)
+    }
+}
+
+@Composable
+private fun DndSheetViewer(character: Character, photo: ByteArray?, modifier: Modifier) {
     val stats = remember(character) { CharacterStats(character) }
     val c = character
 

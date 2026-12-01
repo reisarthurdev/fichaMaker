@@ -118,7 +118,7 @@ fun BasicsTab(
 }
 
 @Composable
-private fun PhotoHeader(character: Character, onPickPhoto: () -> Unit, onRemovePhoto: () -> Unit) {
+internal fun PhotoHeader(character: Character, onPickPhoto: () -> Unit, onRemovePhoto: () -> Unit) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Box {
             Avatar(

@@ -11,6 +11,10 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.reisarthurdev.fichamaker.FichaApp
 import com.reisarthurdev.fichamaker.data.model.Character
 import com.reisarthurdev.fichamaker.data.model.InventoryEntry
+import com.reisarthurdev.fichamaker.data.model.SheetType
+import com.reisarthurdev.fichamaker.data.model.fmSheet
+import com.reisarthurdev.fichamaker.data.model.newSheet
+import com.reisarthurdev.fichamaker.data.rules.FmStats
 import com.reisarthurdev.fichamaker.data.rules.CharacterStats
 import com.reisarthurdev.fichamaker.data.rules.ItemCatalog
 import com.reisarthurdev.fichamaker.data.storage.CharacterRepository
@@ -45,9 +49,10 @@ class EditorViewModel(
     private val repository: CharacterRepository,
     private val photos: PhotoStorage,
     id: String?,
+    newType: SheetType,
 ) : ViewModel() {
     private val original: Character? = id?.takeIf { it != NEW_CHARACTER_ID }?.let(repository::get)
-    private val initial: Character = original ?: Character()
+    private val initial: Character = original ?: newSheet(newType)
     val isNew: Boolean = original == null
 
     private val _draft = MutableStateFlow(initial)
@@ -97,12 +102,15 @@ class EditorViewModel(
         cleanUpPhotos(keep = toSave.photoFile)
     }
 
-    private fun prepareForSave(current: Character) = current.copy(
-        name = current.name.trim(),
-        // Guarda o PV calculado para a ficha continuar coerente se o modo automático for desligado depois.
-        maxHp = CharacterStats(current).maxHp,
-        updatedAt = System.currentTimeMillis(),
-    )
+    /** Guarda o PV calculado para a ficha continuar coerente se o modo automático for desligado depois. */
+    private fun prepareForSave(current: Character): Character {
+        val named = current.copy(name = current.name.trim(), updatedAt = System.currentTimeMillis())
+        return when (current.sheetType) {
+            SheetType.DND -> named.copy(maxHp = CharacterStats(current).maxHp)
+            SheetType.FM -> named.copy(fm = current.fmSheet.copy(maxHp = FmStats(current.fmSheet).maxHp))
+            SheetType.MONSTER -> named
+        }
+    }
 
     /** Depois de salvar: apaga a foto antiga se mudou e as importadas que acabaram não usadas. */
     private fun cleanUpPhotos(keep: String?) {
@@ -191,7 +199,9 @@ class EditorViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as FichaApp
-                EditorViewModel(app.repository, app.photos, createSavedStateHandle().get<String>("id"))
+                val args = createSavedStateHandle()
+                val type = args.get<String>("type")?.let { name -> SheetType.entries.firstOrNull { it.name == name } }
+                EditorViewModel(app.repository, app.photos, args.get<String>("id"), type ?: SheetType.DND)
             }
         }
     }

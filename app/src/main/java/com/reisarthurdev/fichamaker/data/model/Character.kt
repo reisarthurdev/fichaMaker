@@ -77,6 +77,11 @@ data class Character(
     val id: String = newId(),
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
+    /** Fichas antigas não têm o campo e abrem como D&D. */
+    val sheetType: SheetType = SheetType.DND,
+    /** Dados próprios de cada tipo; só o do [sheetType] é preenchido. */
+    val monster: MonsterSheet? = null,
+    val fm: FmSheet? = null,
 
     // Básico
     val name: String = "",
