@@ -106,7 +106,7 @@ data class RoomState(
     val members: List<RoomMember>,
     /** Id deste aparelho na sala (null para o mestre, que não entra com ficha). */
     val ownPlayerId: String?,
-    /** IPs do mestre na rede, para os jogadores entrarem digitando (só preenchido no mestre). */
+    /** IPs do mestre no Wi-Fi/hotspot; vazio = mestre fora da rede (só preenchido no mestre). */
     val hostAddresses: List<String> = emptyList(),
     /** Motivo da última falha de conexão (só para o jogador). */
     val problem: String? = null,

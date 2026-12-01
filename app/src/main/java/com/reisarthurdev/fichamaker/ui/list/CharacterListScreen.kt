@@ -84,7 +84,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Lan
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -112,8 +111,6 @@ import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.key
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardType
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -136,8 +133,6 @@ fun CharacterListScreen(
     var showCreateRoom by remember { mutableStateOf(false) }
     var choosingSheetType by remember { mutableStateOf(false) }
     var joiningRoom by remember { mutableStateOf<DiscoveredRoom?>(null) }
-    var askingAddress by remember { mutableStateOf(false) }
-    var joiningAddress by remember { mutableStateOf<String?>(null) }
 
     val rooms = rememberRoomManager()
     val session by rooms.session.collectAsStateWithLifecycle()
@@ -202,7 +197,6 @@ fun CharacterListScreen(
                     expanded = fabExpanded,
                     onExpandedChange = { fabExpanded = it },
                     items = listOf(
-                        FabMenuItem("Entrar por IP", Icons.Filled.Lan) { askingAddress = true },
                         FabMenuItem("Criar sala", Icons.Filled.Groups) { showCreateRoom = true },
                         FabMenuItem("Importar ficha", Icons.Filled.FileOpen) { importLauncher.launch(arrayOf("*/*")) },
                         FabMenuItem("Criar ficha", Icons.Filled.PersonAdd) { choosingSheetType = true },
@@ -299,31 +293,6 @@ fun CharacterListScreen(
                     rooms.host(name)
                         .onSuccess { onOpenRoom() }
                         .onFailure { snackbar.showSnackbar("Não foi possível criar a sala. Verifique o Wi-Fi.") }
-                }
-            },
-        )
-    }
-
-    if (askingAddress) {
-        JoinByAddressDialog(
-            onDismiss = { askingAddress = false },
-            onConfirm = { address ->
-                askingAddress = false
-                joiningAddress = address
-            },
-        )
-    }
-
-    joiningAddress?.let { address ->
-        PickCharacterDialog(
-            title = "Entrar em $address",
-            characters = characters.orEmpty(),
-            onDismiss = { joiningAddress = null },
-            onPick = { character ->
-                joiningAddress = null
-                scope.launch {
-                    rooms.joinByAddress(address, character.id)
-                    onOpenRoom()
                 }
             },
         )
@@ -645,35 +614,4 @@ private fun AppDrawer(onFichas: () -> Unit, onSettings: () -> Unit) {
             modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
         )
     }
-}
-
-/**
- * Entrada manual na sala: para redes em que ela não aparece sozinha. O IP aparece no topo
- * da tela da sala, no celular do mestre.
- */
-@Composable
-private fun JoinByAddressDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
-    var address by remember { mutableStateOf("") }
-    // Aceita "192.168.0.12" ou "192.168.0.12:porta".
-    val valid = Regex("""^\d{1,3}(\.\d{1,3}){3}(:\d{1,5})?$""").matches(address.trim())
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Filled.Lan, contentDescription = null) },
-        title = { Text("Entrar por IP") },
-        text = {
-            OutlinedTextField(
-                value = address,
-                onValueChange = { address = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ':' }.take(21) },
-                label = { Text("IP do mestre") },
-                placeholder = { Text("192.168.0.12") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        },
-        confirmButton = {
-            Button(onClick = { onConfirm(address.trim()) }, enabled = valid) { Text("Continuar") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
-    )
 }

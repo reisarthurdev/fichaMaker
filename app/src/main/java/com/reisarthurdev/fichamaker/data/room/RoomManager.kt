@@ -154,23 +154,6 @@ class RoomManager(
         }
     }
 
-    /**
-     * Entrada manual, para redes onde a sala não aparece sozinha: o jogador digita o IP que
-     * aparece na tela da sala do mestre. O nome real chega na primeira resposta do mestre.
-     */
-    suspend fun joinByAddress(address: String, characterId: String) {
-        val (host, port) = parseAddress(address)
-        join(DiscoveredRoom(id = "manual-$host", name = "Sala em $host", serviceName = "", host = host, port = port), characterId)
-    }
-
-    /** "192.168.0.12" ou "192.168.0.12:47778" → host e porta. */
-    private fun parseAddress(address: String): Pair<String, Int> {
-        val trimmed = address.trim()
-        val host = trimmed.substringBefore(":")
-        val port = trimmed.substringAfter(":", "").toIntOrNull() ?: ROOM_PORT
-        return host to port
-    }
-
     /** Sai da sala (jogador) ou fecha a sala (mestre). */
     suspend fun leave() = lock.withLock { leaveLocked() }
 
