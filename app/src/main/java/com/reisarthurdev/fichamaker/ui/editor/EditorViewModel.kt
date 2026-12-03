@@ -169,12 +169,13 @@ class EditorViewModel(
     /** Descanso longo: PV cheios, espaços de magia de volta, metade dos dados de vida recuperados. */
     fun longRest() {
         update { c ->
-            val recovered = maxOf(1, c.level / 2)
+            val recovered = maxOf(1, CharacterStats(c).totalLevel / 2)
             c.copy(
                 currentHp = null,
                 tempHp = 0,
                 hitDiceUsed = maxOf(0, c.hitDiceUsed - recovered),
                 slotsUsed = List(9) { 0 },
+                pactSlotsUsed = 0,
                 deathSuccesses = 0,
                 deathFailures = 0,
             )

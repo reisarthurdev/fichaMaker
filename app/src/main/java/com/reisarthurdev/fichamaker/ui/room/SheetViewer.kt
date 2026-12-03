@@ -64,7 +64,7 @@ private fun DndSheetViewer(character: Character, photo: ByteArray?, modifier: Mo
             Column {
                 Text(c.name, style = MaterialTheme.typography.headlineSmall)
                 Text(
-                    "${stats.race.name} • ${stats.dndClass.name} ${stats.level}",
+                    "${stats.race.name} • ${stats.classSummary}",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 stats.subclass?.let { Text(it.name, style = MaterialTheme.typography.bodySmall) }
@@ -142,7 +142,7 @@ private fun DndSheetViewer(character: Character, photo: ByteArray?, modifier: Mo
                     Text(Rules.formatModifier(attack.bonus), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                 }
             }
-            LabeledRow("Dados de vida usados") { Text("${c.hitDiceUsed}/${stats.level}d${stats.hitDie}") }
+            LabeledRow("Dados de vida usados") { Text("${c.hitDiceUsed} de ${stats.hitDiceText}") }
             LabeledRow("Testes contra a morte") { Text("✓ ${c.deathSuccesses}  ✗ ${c.deathFailures}") }
             stats.classResources.forEach { (label, value) -> LabeledRow(label) { Text(value) } }
         }

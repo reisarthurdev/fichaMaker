@@ -25,8 +25,8 @@ fun Character.summary(): SheetSummary = when (sheetType) {
     SheetType.DND -> {
         val stats = CharacterStats(this)
         SheetSummary(
-            subtitle = "${stats.race.name} • ${stats.dndClass.name} ${stats.level}",
-            detail = subclass.ifBlank { null },
+            subtitle = "${stats.race.name} • ${stats.classSummary}",
+            detail = stats.classes.mapNotNull { it.subclassName.ifBlank { null } }.joinToString(" • ").ifBlank { null },
             currentHp = stats.currentHp,
             maxHp = stats.maxHp,
             defenseLabel = "CA",

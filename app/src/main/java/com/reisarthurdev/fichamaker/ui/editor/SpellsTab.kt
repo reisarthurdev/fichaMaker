@@ -96,26 +96,44 @@ fun SpellsTab(
                 Text(blockedCastingMessage(stats), style = MaterialTheme.typography.bodyMedium)
             }
         } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatTile("Atributo", casting.ability.short, Icons.Filled.Psychology, Modifier.weight(1f))
-                StatTile("CD de resistência", "${casting.saveDc}", Icons.Filled.AutoAwesome, Modifier.weight(1f))
-                StatTile("Ataque mágico", Rules.formatModifier(casting.attackBonus), Icons.Filled.GpsFixed, Modifier.weight(1f))
+            // Com multiclasse, cada classe conjura com o próprio atributo: uma linha de números por classe.
+            stats.castings.forEach { (source, info) ->
+                if (stats.castings.size > 1) Text(source.label, style = MaterialTheme.typography.titleSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatTile("Atributo", info.ability.short, Icons.Filled.Psychology, Modifier.weight(1f))
+                    StatTile("CD de resistência", "${info.saveDc}", Icons.Filled.AutoAwesome, Modifier.weight(1f))
+                    StatTile("Ataque mágico", Rules.formatModifier(info.attackBonus), Icons.Filled.GpsFixed, Modifier.weight(1f))
+                }
             }
             HelpText(
-                "Atributo: o que move sua magia (${casting.ability.label}). " +
+                "Atributo: o que move sua magia. " +
                     "CD: número que o alvo precisa igualar na resistência pra evitar o efeito (8 + proficiência + modificador). " +
                     "Ataque mágico: somado ao d20 em magias que pedem jogada de ataque.",
             )
-            val note = stats.dndClass.castingNote.ifBlank {
-                "Sua subclasse conhece algumas magias de mago, escolhidas principalmente de escolas específicas."
+            if (!stats.isMulticlass) {
+                val note = stats.dndClass.castingNote.ifBlank {
+                    "Sua subclasse conhece algumas magias de mago, escolhidas principalmente de escolas específicas."
+                }
+                HelpText(note)
+            } else if (stats.castings.size > 1) {
+                HelpText("Multiclasse: os espaços de magia somam os níveis de conjurador das classes; cada magia usa o atributo da classe que a ensinou.")
             }
-            HelpText(note)
-            casting.preparedLimit?.let { limit ->
-                val prepared = character.spells.count { it.level > 0 && it.prepared }
+            val prepared = character.spells.count { it.level > 0 && it.prepared }
+            stats.castings.forEach { (source, info) ->
+                info.preparedLimit?.let { limit ->
+                    Text(
+                        "Magias preparadas" + (if (stats.castings.size > 1) " (${source.label})" else "") + ": até $limit",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+            val totalLimit = stats.castings.mapNotNull { it.second.preparedLimit }.takeIf { it.isNotEmpty() }?.sum()
+            if (totalLimit != null) {
                 Text(
-                    "Magias preparadas: $prepared/$limit",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = if (prepared > limit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    "Preparadas agora: $prepared",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (prepared > totalLimit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 HelpText("Marque as magias preparadas hoje na lista abaixo. Truques não contam.")
             }
@@ -167,11 +185,39 @@ fun SpellsTab(
             }
         }
 
+        if (stats.separatePactSlots.any { it > 0 }) {
+            val slotLevel = stats.separatePactSlots.indexOfLast { it > 0 } + 1
+            val total = stats.separatePactSlots[slotLevel - 1]
+            SectionCard(
+                title = "Espaços de Magia de Pacto",
+                action = { TextButton(onClick = { onUpdate { it.copy(pactSlotsUsed = 0) } }) { Text("Restaurar") } },
+            ) {
+                HelpText("Do bruxo, separados dos outros: todos de ${slotLevel}º círculo e voltam no descanso curto.")
+                val used = character.pactSlotsUsed.coerceAtMost(total)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(levelLabel(slotLevel), Modifier.width(96.dp))
+                    repeat(total) { slot ->
+                        val spent = slot < used
+                        IconToggleButton(
+                            checked = spent,
+                            onCheckedChange = { onUpdate { it.copy(pactSlotsUsed = if (spent) slot else slot + 1) } },
+                        ) {
+                            Icon(
+                                if (spent) Icons.Outlined.Circle else Icons.Filled.Circle,
+                                contentDescription = if (spent) "Espaço gasto" else "Espaço disponível",
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         if (stats.canCastSpells) {
             HelpText(
                 (if (stats.hasCantrips) "Truques podem ser conjurados à vontade, sem gastar espaço. " else "") +
                     "Registre as magias que o personagem conhece ou tem no grimório. " +
-                    "No nível ${stats.level} dá pra adicionar até o ${stats.maxSpellLevel}º círculo.",
+                    "Agora dá pra adicionar até o ${stats.maxSpellLevel}º círculo.",
             )
         }
         Button(
@@ -212,8 +258,11 @@ fun SpellsTab(
     if (showCatalog) {
         SpellCatalogDialog(
             levels = stats.learnableSpellLevels,
-            classId = stats.spellListClassId,
-            className = if (stats.spellListClassId == stats.dndClass.id) stats.dndClass.name else "Mago",
+            classIds = stats.spellListClassIds,
+            className = stats.casterSources
+                .map { if (it.spellListClassId == "wizard") "Mago" else it.entry.dndClass.name }
+                .distinct()
+                .joinToString("/"),
             known = character.spells.map { it.name }.toSet(),
             onAdd = { info -> onUpdate { c -> c.copy(spells = c.spells + info.toEntry()) } },
             onCustom = {
@@ -265,7 +314,7 @@ private fun SpellRow(
 @Composable
 private fun SpellCatalogDialog(
     levels: List<Int>,
-    classId: String,
+    classIds: List<String>,
     className: String,
     known: Set<String>,
     onAdd: (SpellInfo) -> Unit,
@@ -281,7 +330,7 @@ private fun SpellCatalogDialog(
         catalog.orEmpty().filter { spell ->
             spell.level in levels &&
                 (level == null || spell.level == level) &&
-                (!onlyMyClass || classId in spell.classes) &&
+                (!onlyMyClass || spell.classes.any { it in classIds }) &&
                 spell.matches(query)
         }
     }

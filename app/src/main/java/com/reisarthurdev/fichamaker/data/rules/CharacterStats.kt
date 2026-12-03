@@ -25,6 +25,29 @@ data class ResolvedEntry(val entry: InventoryEntry, val item: Item?) {
     }.joinToString(" • ")
 }
 
+/** Uma classe da ficha já resolvida: a principal ou uma da multiclasse. */
+data class ClassEntry(
+    val dndClass: DndClass,
+    /** Nível nesta classe (não o do personagem). */
+    val level: Int,
+    /** Subclasse oficial em efeito (null antes do nível ou se for texto livre). */
+    val subclass: Subclass?,
+    /** O que está salvo, mesmo bloqueado ou personalizado. */
+    val subclassName: String,
+    val primary: Boolean,
+) {
+    val subclassUnlocked: Boolean get() = level >= dndClass.subclassLevel
+}
+
+/** Uma fonte de magia: classe conjuradora ou subclasse conjuradora (1/3) de classe que não conjura. */
+data class CasterSource(val entry: ClassEntry, val type: CasterType, val ability: Ability) {
+    /** Nome mostrado na aba Magias: a classe, ou a subclasse quando é ela que conjura. */
+    val label: String get() = if (entry.dndClass.casterType == CasterType.NONE) entry.subclass?.name ?: entry.dndClass.name else entry.dndClass.name
+
+    /** De qual lista do catálogo aprende: subclasses arcanas de classes marciais usam a do mago. */
+    val spellListClassId: String get() = if (entry.dndClass.casterType == CasterType.NONE) "wizard" else entry.dndClass.id
+}
+
 /**
  * Tudo que a ficha mostra mas não precisa ser salvo: é recalculado a partir do [Character].
  * Instanciar é barato; a UI faz `remember(character) { CharacterStats(character) }`.
@@ -33,8 +56,8 @@ class CharacterStats(val character: Character) {
     val dndClass: DndClass = DndClasses.get(character.classId)
     val race: Race = Races.get(character.raceId)
     val background: Background = Backgrounds.get(character.backgroundId)
+    /** Nível na classe principal. Para proficiência, PV e XP vale o [totalLevel]. */
     val level: Int = character.level.coerceIn(1, Rules.MAX_LEVEL)
-    val proficiency: Int = Rules.proficiencyBonus(level)
 
     /** Já tem nível para ter subclasse? */
     val subclassUnlocked: Boolean = level >= dndClass.subclassLevel
@@ -44,6 +67,39 @@ class CharacterStats(val character: Character) {
      * nada dela (características, magias, armaduras) vale antes da hora.
      */
     val subclass: Subclass? = dndClass.subclassNamed(character.subclass)?.takeIf { subclassUnlocked }
+
+    // ---------- Multiclasse ----------
+
+    /** Classes extras, sem repetir a principal nem uma à outra. */
+    val extraClasses: List<ClassEntry> = character.multiclasses
+        .map { DndClasses.get(it.classId) to it }
+        .filter { (cls, _) -> cls.id != dndClass.id }
+        .distinctBy { (cls, _) -> cls.id }
+        .map { (cls, saved) ->
+            val classLevel = saved.level.coerceIn(1, Rules.MAX_LEVEL - 1)
+            ClassEntry(
+                dndClass = cls,
+                level = classLevel,
+                subclass = cls.subclassNamed(saved.subclass)?.takeIf { classLevel >= cls.subclassLevel },
+                subclassName = saved.subclass,
+                primary = false,
+            )
+        }
+
+    /** Principal primeiro, depois as extras na ordem em que foram adicionadas. */
+    val classes: List<ClassEntry> =
+        listOf(ClassEntry(dndClass, level, subclass, character.subclass, primary = true)) + extraClasses
+
+    val isMulticlass: Boolean = extraClasses.isNotEmpty()
+
+    /** Nível do personagem: soma de todas as classes. */
+    val totalLevel: Int = classes.sumOf { it.level }.coerceIn(1, Rules.MAX_LEVEL)
+
+    /** Proficiência sobe com o nível do personagem, não com o de uma classe. */
+    val proficiency: Int = Rules.proficiencyBonus(totalLevel)
+
+    /** "Bardo 5 / Guerreiro 2", ou só "Bardo 5". */
+    val classSummary: String = classes.joinToString(" / ") { "${it.dndClass.name} ${it.level}" }
 
     // ---------- Atributos ----------
 
@@ -71,15 +127,18 @@ class CharacterStats(val character: Character) {
      * Quantas perícias podem ter Especialização (proficiência dobrada) no nível atual:
      * ladino 2 no 1º e 4 no 6º; bardo 2 no 3º e 4 no 10º; Domínio do Conhecimento +2.
      */
-    val expertiseAllowed: Int = when (dndClass.id) {
-        "rogue" -> if (level >= 6) 4 else 2
+    val expertiseAllowed: Int = classes.sumOf { expertiseFrom(it.dndClass.id, it.level) } +
+        if (classes.any { it.subclass?.name == "Domínio do Conhecimento" }) 2 else 0
+
+    private fun expertiseFrom(classId: String, classLevel: Int): Int = when (classId) {
+        "rogue" -> if (classLevel >= 6) 4 else 2
         "bard" -> when {
-            level >= 10 -> 4
-            level >= 3 -> 2
+            classLevel >= 10 -> 4
+            classLevel >= 3 -> 2
             else -> 0
         }
         else -> 0
-    } + if (subclass?.name == "Domínio do Conhecimento") 2 else 0
+    }
 
     private val expertiseMarked = character.skillExpertise.filter { isProficient(it) }
 
@@ -100,13 +159,19 @@ class CharacterStats(val character: Character) {
         else -> 0
     }
 
-    fun isClassSkill(skill: Skill): Boolean = dndClass.skillOptions.isEmpty() || skill in dndClass.skillOptions
+    /** Perícia da lista da classe principal ou de uma classe extra que dá perícia (bardo, patrulheiro, ladino). */
+    fun isClassSkill(skill: Skill): Boolean =
+        classes.any { entry ->
+            val givesSkills = entry.primary || Multiclass.gain(entry.dndClass.id).skills > 0
+            givesSkills && (entry.dndClass.skillOptions.isEmpty() || skill in entry.dndClass.skillOptions)
+        }
 
     /** Perícias escolhidas pelo jogador (as dadas por raça/antecedente não contam). */
     private val chosenSkills = character.skillProficiencies.filter { it !in grantedSkills }
 
-    /** Total que pode escolher: cota da classe + extras da raça. */
-    val skillPicksAllowed: Int = dndClass.skillChoices + race.extraSkillChoices
+    /** Total que pode escolher: cota da classe + extras da raça + 1 por bardo/patrulheiro/ladino extra. */
+    val skillPicksAllowed: Int =
+        dndClass.skillChoices + race.extraSkillChoices + extraClasses.sumOf { Multiclass.gain(it.dndClass.id).skills }
     val skillPicksUsed: Int = chosenSkills.size
 
     /** Escolhas fora da lista da classe só cabem nos extras da raça. */
@@ -132,7 +197,12 @@ class CharacterStats(val character: Character) {
 
     /** Armaduras e escudos que o personagem sabe usar: classe + raça + subclasse (se já liberada). */
     val armorTraining: Set<ArmorType> =
-        dndClass.armorTraining + race.armorTraining + subclass?.armorTraining.orEmpty()
+        dndClass.armorTraining + race.armorTraining + classes.flatMap { it.subclass?.armorTraining.orEmpty() } +
+            extraClasses.flatMap { Multiclass.gain(it.dndClass.id).armor }
+
+    /** Proficiência com a arma pela classe principal ou pelo pacote de alguma classe extra. */
+    fun isProficientWith(item: Item): Boolean =
+        dndClass.weapons.covers(item) || extraClasses.any { Multiclass.gain(it.dndClass.id).weapons.covers(item) }
 
     /** Armas sempre podem ser equipadas (sem proficiência só não somam o bônus); armaduras exigem treino. */
     fun canEquip(item: Item): Boolean = item.armor?.let { it.type in armorTraining } ?: item.equippable
@@ -203,10 +273,16 @@ class CharacterStats(val character: Character) {
     /** PV máximo pela média: dado cheio no 1º nível, (dado/2 + 1) nos demais, + CON (+ bônus racial) por nível. */
     val averageMaxHp: Int = run {
         val perLevelBonus = mod(Ability.CON) + race.hpPerLevel
-        val first = hitDie + perLevelBonus
-        val others = (level - 1) * (hitDie / 2 + 1 + perLevelBonus)
-        maxOf(1, first + others)
+        // Dado cheio só no 1º nível da classe principal; o resto é a média do dado de cada classe.
+        val dice = hitDie + (level - 1) * (hitDie / 2 + 1) +
+            extraClasses.sumOf { it.level * (it.dndClass.hitDie / 2 + 1) }
+        maxOf(1, dice + totalLevel * perLevelBonus)
     }
+
+    /** Dados de vida por classe: "5d8 + 2d10". */
+    val hitDiceText: String = classes.groupBy { it.dndClass.hitDie }
+        .map { (die, entries) -> "${entries.sumOf { it.level }}d$die" }
+        .joinToString(" + ")
 
     /** PV máximo antes do bônus: média automática ou o valor rolado que o jogador digitou. */
     val baseMaxHp: Int = if (character.autoMaxHp) averageMaxHp else maxOf(1, character.maxHp)
@@ -225,7 +301,7 @@ class CharacterStats(val character: Character) {
             weapon.ranged -> dex
             else -> str
         }
-        val proficient = dndClass.weapons.covers(item)
+        val proficient = isProficientWith(item)
         val damage = if (weapon.damage.isBlank()) {
             "Especial"
         } else {
@@ -245,73 +321,100 @@ class CharacterStats(val character: Character) {
 
     // ---------- Magia ----------
 
-    /** De onde vem a magia: da classe ou, se ela não conjura, de uma subclasse conjuradora (1/3). */
-    private val casterType: CasterType
-    private val castingAbility: Ability?
-
-    init {
-        val subclassAbility = subclass?.thirdCasterAbility
+    /** Cada classe (ou subclasse) que conjura, na ordem das classes. */
+    val casterSources: List<CasterSource> = classes.mapNotNull { entry ->
+        val cls = entry.dndClass
+        val subclassAbility = entry.subclass?.thirdCasterAbility
         when {
-            dndClass.casterType != CasterType.NONE -> {
-                casterType = dndClass.casterType
-                castingAbility = dndClass.spellAbility
-            }
-            subclassAbility != null -> {
-                casterType = CasterType.THIRD
-                castingAbility = subclassAbility
-            }
-            else -> {
-                casterType = CasterType.NONE
-                castingAbility = null
-            }
+            cls.casterType != CasterType.NONE && cls.spellAbility != null -> CasterSource(entry, cls.casterType, cls.spellAbility)
+            subclassAbility != null -> CasterSource(entry, CasterType.THIRD, subclassAbility)
+            else -> null
         }
     }
 
-    val isPactCaster: Boolean get() = casterType == CasterType.PACT
+    private val pactSource = casterSources.firstOrNull { it.type == CasterType.PACT }
+    private val slotSources = casterSources.filter { it.type != CasterType.PACT }
 
-    val spellcasting: SpellcastingInfo? = castingAbility?.let { ability ->
-        val m = mod(ability)
-        val prepared = if (dndClass.preparesSpells) {
-            // Meio-conjuradores (paladino, artífice) somam metade do nível.
-            val casterLevel = if (casterType == CasterType.HALF || casterType == CasterType.ARTIFICER) level / 2 else level
+    /** Só bruxo: os espaços da ficha são os de pacto. */
+    val isPactCaster: Boolean get() = pactSource != null && slotSources.isEmpty()
+
+    /**
+     * Espaços de magia normais. Uma classe conjuradora usa a própria tabela; duas ou mais somam o
+     * nível de conjurador (completo + metade do paladino/patrulheiro + metade arredondada pra cima
+     * do artífice + um terço das subclasses arcanas) na tabela do conjurador completo.
+     */
+    val spellSlots: List<Int> = when {
+        slotSources.isEmpty() -> pactSource?.let { Rules.spellSlots(CasterType.PACT, it.entry.level) } ?: List(9) { 0 }
+        slotSources.size == 1 -> Rules.spellSlots(slotSources[0].type, slotSources[0].entry.level)
+        else -> {
+            val casterLevel = slotSources.sumOf { multiclassCasterLevel(it) }
+            if (casterLevel > 0) Rules.spellSlots(CasterType.FULL, casterLevel) else List(9) { 0 }
+        }
+    }
+
+    /** Espaços de pacto à parte, quando o bruxo divide a ficha com outra classe conjuradora. */
+    val separatePactSlots: List<Int> =
+        if (pactSource != null && slotSources.isNotEmpty()) Rules.spellSlots(CasterType.PACT, pactSource.entry.level) else List(9) { 0 }
+
+    private fun multiclassCasterLevel(source: CasterSource): Int = when (source.type) {
+        CasterType.FULL -> source.entry.level
+        CasterType.HALF -> source.entry.level / 2
+        CasterType.ARTIFICER -> (source.entry.level + 1) / 2
+        CasterType.THIRD -> source.entry.level / 3
+        else -> 0
+    }
+
+    /** CD, ataque e magias preparadas de cada classe conjuradora (cada uma usa o próprio atributo). */
+    val castings: List<Pair<CasterSource, SpellcastingInfo>> = casterSources.map { source ->
+        val m = mod(source.ability)
+        val cls = source.entry.dndClass
+        val prepared = if (cls.preparesSpells && source.type != CasterType.THIRD) {
+            // Meio-conjuradores (paladino, artífice) somam metade do nível da classe.
+            val casterLevel = if (source.type == CasterType.HALF || source.type == CasterType.ARTIFICER) source.entry.level / 2 else source.entry.level
             maxOf(1, m + casterLevel)
         } else {
             null
         }
-        SpellcastingInfo(ability, 8 + proficiency + m, proficiency + m, prepared)
+        source to SpellcastingInfo(source.ability, 8 + proficiency + m, proficiency + m, prepared)
     }
 
-    val spellSlots: List<Int> = Rules.spellSlots(casterType, level)
+    /** Conjuração principal (a primeira classe que conjura). */
+    val spellcasting: SpellcastingInfo? = castings.firstOrNull()?.second
 
     /** Só conjura de fato quando tem espaços de magia no nível atual (paladino e patrulheiro começam no 2º). */
-    val canCastSpells: Boolean = spellcasting != null && spellSlots.any { it > 0 }
+    val canCastSpells: Boolean = castings.isNotEmpty() && (spellSlots.any { it > 0 } || separatePactSlots.any { it > 0 })
 
-    /** Nível em que a conjuração começa, para explicar o bloqueio. null = a classe não conjura. */
-    val castingStartsAt: Int? = when (casterType) {
-        CasterType.NONE -> null
+    /** Nível em que a conjuração começa, para explicar o bloqueio. null = nenhuma classe conjura. */
+    val castingStartsAt: Int? = when (casterSources.firstOrNull()?.type) {
+        null, CasterType.NONE -> null
         CasterType.HALF -> 2
         CasterType.THIRD -> 3
         else -> 1
     }
 
-    /** Paladino e patrulheiro não têm truques. */
-    val hasCantrips: Boolean = canCastSpells && casterType != CasterType.HALF
-
-    /** Maior círculo de magia acessível agora (bruxo ganha 6º–9º pela Arcana Mística). */
-    val maxSpellLevel: Int = when {
-        !canCastSpells -> 0
-        casterType == CasterType.PACT && level >= 17 -> 9
-        casterType == CasterType.PACT && level >= 15 -> 8
-        casterType == CasterType.PACT && level >= 13 -> 7
-        casterType == CasterType.PACT && level >= 11 -> 6
-        else -> spellSlots.indexOfLast { it > 0 } + 1
+    /** Maior círculo que a fonte aprende pelo nível dela sozinha (regra da multiclasse para aprender magias). */
+    private fun ownMaxSpellLevel(source: CasterSource): Int {
+        val classLevel = source.entry.level
+        if (source.type == CasterType.PACT) {
+            // Arcana Mística dá 6º a 9º círculo nos níveis 11, 13, 15 e 17.
+            when {
+                classLevel >= 17 -> return 9
+                classLevel >= 15 -> return 8
+                classLevel >= 13 -> return 7
+                classLevel >= 11 -> return 6
+            }
+        }
+        return Rules.spellSlots(source.type, classLevel).indexOfLast { it > 0 } + 1
     }
 
-    /**
-     * De qual lista do catálogo o personagem aprende. Subclasses conjuradoras de classes que não
-     * conjuram (Cavaleiro Arcano, Trapaceiro Arcano) usam a lista do mago.
-     */
-    val spellListClassId: String = if (dndClass.casterType == CasterType.NONE) "wizard" else dndClass.id
+    /** Paladino e patrulheiro não têm truques; basta uma classe com truques. */
+    val hasCantrips: Boolean = canCastSpells && casterSources.any { it.type != CasterType.HALF }
+
+    /** Maior círculo de magia que pode aprender agora. */
+    val maxSpellLevel: Int = if (canCastSpells) casterSources.maxOf { ownMaxSpellLevel(it) } else 0
+
+    /** Listas do catálogo das classes que conjuram. */
+    val spellListClassIds: List<String> = casterSources.map { it.spellListClassId }.distinct()
 
     /** Círculos que podem ser adicionados à lista de magias (0 = truque). */
     val learnableSpellLevels: List<Int> = buildList {
@@ -325,24 +428,34 @@ class CharacterStats(val character: Character) {
      * Características liberadas até o nível atual. Com uma subclasse oficial escolhida, as entradas genéricas
      * de subclasse dão lugar às características reais dela, na ordem dos níveis.
      */
-    val unlockedFeatures: List<Feature> = run {
-        val classFeatures = dndClass.featuresUpTo(level)
-        if (subclass == null) {
-            classFeatures
-        } else {
-            val subclassFeatures = SubclassFeatures.of(subclass.name)
-                .filter { it.level <= level }
-                .map { it.copy(name = "${it.name} (${subclass.name})") }
-            (classFeatures.filterNot { it.subclassSlot } + subclassFeatures).sortedBy { it.level }
-        }
+    val unlockedFeatures: List<Feature> = featuresOf(classes.first())
+
+    /** Características de cada classe extra, pelo nível naquela classe. */
+    val extraFeatures: List<Pair<ClassEntry, List<Feature>>> = extraClasses.map { it to featuresOf(it) }
+
+    private fun featuresOf(entry: ClassEntry): List<Feature> {
+        val classFeatures = entry.dndClass.featuresUpTo(entry.level)
+        val sub = entry.subclass ?: return classFeatures
+        val subclassFeatures = SubclassFeatures.of(sub.name)
+            .filter { it.level <= entry.level }
+            .map { it.copy(name = "${it.name} (${sub.name})") }
+        return (classFeatures.filterNot { it.subclassSlot } + subclassFeatures).sortedBy { it.level }
     }
 
     val levelFromXp: Int = Rules.levelForXp(character.experience)
 
-    /** Recursos numéricos da classe no nível atual (fúrias, ki, ataque furtivo...). */
-    val classResources: List<Pair<String, String>> = buildList {
+    /** Recursos numéricos das classes (fúrias, ki, ataque furtivo...); com multiclasse, prefixados pela classe. */
+    val classResources: List<Pair<String, String>>
+        get() = classes.flatMap { entry ->
+            resourcesFor(entry.dndClass, entry.level).map { (label, value) ->
+                (if (isMulticlass) "${entry.dndClass.name}: $label" else label) to value
+            }
+        }
+
+    /** Recursos de uma classe pelo nível nela ([level] aqui é o da classe, não o do personagem). */
+    private fun resourcesFor(cls: DndClass, level: Int): List<Pair<String, String>> = buildList {
         val cha = mod(Ability.CHA)
-        when (dndClass.id) {
+        when (cls.id) {
             "barbarian" -> {
                 val rages = when {
                     level >= 20 -> "Ilimitadas"

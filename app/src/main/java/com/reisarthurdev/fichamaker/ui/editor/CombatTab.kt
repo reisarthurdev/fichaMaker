@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.reisarthurdev.fichamaker.data.model.Character
 import com.reisarthurdev.fichamaker.data.rules.CharacterStats
+import com.reisarthurdev.fichamaker.data.rules.Feature
 import com.reisarthurdev.fichamaker.data.rules.Rules
 import com.reisarthurdev.fichamaker.data.rules.formatMeters
 import com.reisarthurdev.fichamaker.ui.components.HelpText
@@ -59,7 +60,7 @@ fun CombatTab(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatTile("Proficiência", Rules.formatModifier(stats.proficiency), Icons.Filled.MilitaryTech, Modifier.weight(1f))
             StatTile("Percepção passiva", "${stats.passivePerception}", Icons.Filled.Visibility, Modifier.weight(1f))
-            StatTile("Dado de vida", "d${stats.hitDie}", Icons.Filled.Casino, Modifier.weight(1f))
+            StatTile("Dados de vida", stats.hitDiceText, Icons.Filled.Casino, Modifier.weight(1f))
         }
         HelpText(
             "Classe de Armadura (${stats.armorDescription}): o número que o inimigo precisa tirar pra te acertar. " +
@@ -112,7 +113,8 @@ fun CombatTab(
             val bonusText = if (character.hpBonus != 0) " ${Rules.formatModifier(character.hpBonus)} de bônus" else ""
             if (character.autoMaxHp) {
                 HelpText(
-                    "d${stats.hitDie} no 1º nível + ${stats.hitDie / 2 + 1} por nível seguinte, + CON por nível = " +
+                    (if (stats.isMulticlass) "Dado cheio no 1º nível da classe principal + média do dado de cada classe nos outros, + CON por nível = "
+                    else "d${stats.hitDie} no 1º nível + ${stats.hitDie / 2 + 1} por nível seguinte, + CON por nível = ") +
                         "${stats.averageMaxHp}$bonusText",
                 )
             } else {
@@ -146,8 +148,8 @@ fun CombatTab(
         }
 
         SectionCard("Dados de vida") {
-            LabeledRow("Usados de ${stats.level}d${stats.hitDie}") {
-                Stepper(character.hitDiceUsed, { v -> onUpdate { it.copy(hitDiceUsed = v) } }, 0..stats.level)
+            LabeledRow("Usados de ${stats.hitDiceText}") {
+                Stepper(character.hitDiceUsed, { v -> onUpdate { it.copy(hitDiceUsed = v) } }, 0..stats.totalLevel)
             }
             HelpText("No descanso curto (1 hora), gaste dados: role cada um, some CON e recupere esse tanto de PV.")
         }
@@ -196,7 +198,7 @@ fun CombatTab(
         }
 
         if (stats.classResources.isNotEmpty()) {
-            SectionCard("Recursos de ${stats.dndClass.name}") {
+            SectionCard(if (stats.isMulticlass) "Recursos das classes" else "Recursos de ${stats.dndClass.name}") {
                 HelpText("Usos e valores das habilidades da classe no seu nível atual.")
                 stats.classResources.forEach { (label, value) ->
                     LabeledRow(label) { Text(value, style = MaterialTheme.typography.titleSmall) }
@@ -204,32 +206,21 @@ fun CombatTab(
             }
         }
 
-        SectionCard("Características (até o nível ${stats.level})") {
-            HelpText("Habilidades que a classe já liberou. As próximas aparecem ao subir de nível.")
-            stats.unlockedFeatures.forEach { feature ->
-                Row {
-                    Text(
-                        "Nv ${feature.level}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(end = 12.dp, top = 2.dp),
-                    )
-                    Column {
-                        Text(feature.name, style = MaterialTheme.typography.titleSmall)
-                        HelpText(feature.description)
-                    }
+        // Uma seção por classe: com multiclasse, cada uma mostra o que liberou pelo nível nela.
+        stats.classes.forEach { entry ->
+            val features = if (entry.primary) stats.unlockedFeatures else stats.extraFeatures.first { it.first == entry }.second
+            SectionCard("${entry.dndClass.name} (nível ${entry.level})") {
+                HelpText("Habilidades que a classe já liberou. As próximas aparecem ao subir de nível.")
+                features.forEach { feature -> FeatureRow(feature) }
+                entry.subclass?.let { subclass ->
+                    HorizontalDivider()
+                    Text(subclass.name, style = MaterialTheme.typography.titleSmall)
+                    HelpText(subclass.description)
                 }
             }
-            stats.subclass?.let { subclass ->
-                HorizontalDivider()
-                Text(subclass.name, style = MaterialTheme.typography.titleSmall)
-                HelpText(subclass.description)
-            }
-            HorizontalDivider()
-            Text(
-                "Raça (${stats.race.name}): ${stats.race.traits.joinToString(", ")}",
-                style = MaterialTheme.typography.bodyMedium,
-            )
+        }
+        SectionCard("Raça (${stats.race.name})") {
+            Text(stats.race.traits.joinToString(", "), style = MaterialTheme.typography.bodyMedium)
         }
 
         TextAreaField(
@@ -263,6 +254,22 @@ internal fun VitalsCard(character: Character, stats: CharacterStats, onUpdate: (
         }
         LabeledRow("Classe de Armadura (CA)") {
             Stepper(stats.armorClass, { v -> onUpdate { it.withArmorClass(v, stats) } }, 0..40)
+        }
+    }
+}
+
+@Composable
+private fun FeatureRow(feature: Feature) {
+    Row {
+        Text(
+            "Nv ${feature.level}",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(end = 12.dp, top = 2.dp),
+        )
+        Column {
+            Text(feature.name, style = MaterialTheme.typography.titleSmall)
+            HelpText(feature.description)
         }
     }
 }

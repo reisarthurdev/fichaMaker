@@ -59,6 +59,14 @@ data class InventoryEntry(
     val equipped: Boolean = false,
 )
 
+/** Uma classe extra (multiclasse): a classe principal continua em classId/level/subclass. */
+@Serializable
+data class ClassLevel(
+    val classId: String,
+    val level: Int = 1,
+    val subclass: String = "",
+)
+
 @Serializable
 data class SpellEntry(
     val id: String = newId(),
@@ -89,7 +97,9 @@ data class Character(
     val playerName: String = "",
     val classId: String = "fighter",
     val subclass: String = "",
+    /** Nível na classe principal. O nível do personagem soma também as [multiclasses]. */
     val level: Int = 1,
+    val multiclasses: List<ClassLevel> = emptyList(),
     val raceId: String = "human",
     val backgroundId: String = "custom",
     val alignment: String = "",
@@ -115,6 +125,8 @@ data class Character(
     val deathSuccesses: Int = 0,
     val deathFailures: Int = 0,
     val acBonus: Int = 0,
+    /** Espaços de Magia de Pacto gastos, quando o bruxo divide a ficha com outra classe conjuradora. */
+    val pactSlotsUsed: Int = 0,
     /** PV máximo extra (talento Vigoroso, Resiliência Dracônica, itens...), somado ao automático ou ao rolado. */
     val hpBonus: Int = 0,
 

@@ -45,6 +45,20 @@ import com.reisarthurdev.fichamaker.ui.components.LabeledRow
 import com.reisarthurdev.fichamaker.ui.components.SectionCard
 import com.reisarthurdev.fichamaker.ui.components.Stepper
 import com.reisarthurdev.fichamaker.ui.components.TabColumn
+import com.reisarthurdev.fichamaker.data.model.ClassLevel
+import com.reisarthurdev.fichamaker.data.rules.Multiclass
+import com.reisarthurdev.fichamaker.data.rules.DndClass
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.remember
 
 @Composable
 fun BasicsTab(
@@ -148,10 +162,13 @@ private sealed interface SubclassOption {
 @Composable
 private fun ClassSection(character: Character, stats: CharacterStats, onUpdate: (CharacterUpdate) -> Unit) {
     val cls = stats.dndClass
+    // Níveis das outras classes: a soma de todas não passa de 20.
+    val otherLevels = stats.totalLevel - stats.level
     SectionCard("Classe e nível") {
         DropdownField(
-            label = "Classe",
-            options = DndClasses.all,
+            label = if (stats.isMulticlass) "Classe principal" else "Classe",
+            // A principal não pode repetir uma classe que já está na multiclasse.
+            options = DndClasses.all.filter { c -> stats.extraClasses.none { it.dndClass.id == c.id } },
             selected = cls,
             optionLabel = { "${it.name} (d${it.hitDie})" },
             optionDescription = { it.description },
@@ -166,10 +183,21 @@ private fun ClassSection(character: Character, stats: CharacterStats, onUpdate: 
         )
         HelpText(cls.description)
 
-        SubclassPicker(character, stats, onUpdate)
+        SubclassPicker(
+            cls = cls,
+            savedName = character.subclass,
+            classLevel = stats.level,
+            onChange = { name -> onUpdate { it.copy(subclass = name) } },
+        )
 
-        LabeledRow("Nível") {
-            Stepper(character.level, { v -> onUpdate { it.copy(level = v) } }, 1..Rules.MAX_LEVEL)
+        LabeledRow(if (stats.isMulticlass) "Nível em ${cls.name}" else "Nível") {
+            Stepper(character.level, { v -> onUpdate { it.copy(level = v) } }, 1..(Rules.MAX_LEVEL - otherLevels))
+        }
+        if (stats.isMulticlass) {
+            Text(
+                "Nível do personagem: ${stats.totalLevel} (${stats.classSummary})",
+                style = MaterialTheme.typography.titleSmall,
+            )
         }
         HelpText(
             "Define o bônus de proficiência (${Rules.formatModifier(stats.proficiency)}), os PV e as características liberadas. " +
@@ -179,13 +207,21 @@ private fun ClassSection(character: Character, stats: CharacterStats, onUpdate: 
             value = character.experience,
             onValueChange = { v -> onUpdate { it.copy(experience = v) } },
             label = "Experiência (XP)",
-            supportingText = Rules.xpForNextLevel(stats.level)?.let { "Próximo nível com $it XP" } ?: "Nível máximo",
+            supportingText = Rules.xpForNextLevel(stats.totalLevel)?.let { "Próximo nível com $it XP" } ?: "Nível máximo",
             modifier = Modifier.fillMaxWidth(),
         )
-        if (stats.levelFromXp > stats.level) {
+        // Com multiclasse o jogador escolhe em qual classe subir, então só avisa.
+        if (stats.levelFromXp > stats.totalLevel) {
             AssistChip(
-                onClick = { onUpdate { it.copy(level = stats.levelFromXp) } },
-                label = { Text("XP suficiente: subir para nível ${stats.levelFromXp}") },
+                onClick = {
+                    if (!stats.isMulticlass) onUpdate { it.copy(level = stats.levelFromXp) }
+                },
+                label = {
+                    Text(
+                        if (stats.isMulticlass) "XP suficiente para o nível ${stats.levelFromXp}: suba uma das classes"
+                        else "XP suficiente: subir para nível ${stats.levelFromXp}",
+                    )
+                },
                 leadingIcon = { Icon(Icons.AutoMirrored.Filled.TrendingUp, contentDescription = null) },
             )
         }
@@ -193,17 +229,111 @@ private fun ClassSection(character: Character, stats: CharacterStats, onUpdate: 
             "Proficiências da classe. Armaduras: ${cls.armorText}. Armas: ${cls.weaponText}. Ferramentas: ${cls.toolText}.",
         )
     }
+
+    MulticlassSection(character, stats, onUpdate)
 }
 
+/**
+ * Classes extras. Cada uma tem nível e subclasse próprios; a principal continua dando os testes de
+ * resistência e as proficiências completas, as extras só o pacote reduzido da multiclasse.
+ */
 @Composable
-private fun SubclassPicker(character: Character, stats: CharacterStats, onUpdate: (CharacterUpdate) -> Unit) {
-    val cls = stats.dndClass
-    val unlocked = stats.subclassUnlocked
+private fun MulticlassSection(character: Character, stats: CharacterStats, onUpdate: (CharacterUpdate) -> Unit) {
+    var pendingRemoval by remember { mutableStateOf<Int?>(null) }
+    fun updateExtra(index: Int, transform: (ClassLevel) -> ClassLevel) = onUpdate { c ->
+        c.copy(multiclasses = c.multiclasses.mapIndexed { i, ml -> if (i == index) transform(ml) else ml })
+    }
+
+    SectionCard("Multiclasse") {
+        HelpText("Níveis em outra classe, como um bardo que também é guerreiro. A soma dos níveis vai até 20.")
+        character.multiclasses.forEachIndexed { index, saved ->
+            val entry = stats.extraClasses.firstOrNull { it.dndClass.id == saved.classId } ?: return@forEachIndexed
+            val cls = entry.dndClass
+            val gain = Multiclass.gain(cls.id)
+            HorizontalDivider()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                DropdownField(
+                    label = "Classe extra",
+                    // Não repete a principal nem as outras extras.
+                    options = DndClasses.all.filter { c ->
+                        c.id == cls.id || (c.id != stats.dndClass.id && stats.extraClasses.none { it.dndClass.id == c.id })
+                    },
+                    selected = cls,
+                    optionLabel = { "${it.name} (d${it.hitDie})" },
+                    optionDescription = { "Requisito: ${Multiclass.requirementText(it.id)}" },
+                    onSelect = { newClass -> updateExtra(index) { it.copy(classId = newClass.id, subclass = "") } },
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = { pendingRemoval = index }) {
+                    Icon(Icons.Filled.Delete, contentDescription = "Remover ${cls.name}")
+                }
+            }
+            LabeledRow("Nível em ${cls.name}") {
+                Stepper(
+                    entry.level,
+                    { v -> updateExtra(index) { it.copy(level = v) } },
+                    1..(Rules.MAX_LEVEL - (stats.totalLevel - entry.level)),
+                )
+            }
+            SubclassPicker(
+                cls = cls,
+                savedName = saved.subclass,
+                classLevel = entry.level,
+                onChange = { name -> updateExtra(index) { it.copy(subclass = name) } },
+            )
+            HelpText("Ganha ao entrar: ${gain.text}.")
+            if (!Multiclass.meetsRequirement(cls.id, stats.scores) || !Multiclass.meetsRequirement(stats.dndClass.id, stats.scores)) {
+                Text(
+                    "Pelas regras precisa de ${Multiclass.requirementText(cls.id)} e ${Multiclass.requirementText(stats.dndClass.id)} " +
+                        "(da classe principal). Confirme com o mestre.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+        val firstFree = DndClasses.all.firstOrNull { c -> c.id != stats.dndClass.id && stats.extraClasses.none { it.dndClass.id == c.id } }
+        FilledTonalButton(
+            onClick = {
+                firstFree?.let { cls -> onUpdate { it.copy(multiclasses = it.multiclasses + ClassLevel(cls.id)) } }
+            },
+            // Precisa sobrar pelo menos 1 nível dentro do limite de 20.
+            enabled = firstFree != null && stats.totalLevel < Rules.MAX_LEVEL,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+            Text("Adicionar classe", Modifier.padding(start = 8.dp))
+        }
+    }
+
+    pendingRemoval?.let { index ->
+        val name = character.multiclasses.getOrNull(index)?.let { DndClasses.get(it.classId).name } ?: "classe"
+        AlertDialog(
+            onDismissRequest = { pendingRemoval = null },
+            title = { Text("Remover $name?") },
+            text = { Text("Os níveis nessa classe saem da ficha.") },
+            confirmButton = {
+                Button(onClick = {
+                    onUpdate { c -> c.copy(multiclasses = c.multiclasses.filterIndexed { i, _ -> i != index }) }
+                    pendingRemoval = null
+                }) { Text("Remover") }
+            },
+            dismissButton = { TextButton(onClick = { pendingRemoval = null }) { Text("Cancelar") } },
+        )
+    }
+}
+
+/**
+ * Menu de subclasse de uma classe (principal ou extra): nenhuma, as oficiais e uma personalizada.
+ * Fica travado até o nível da subclasse naquela classe.
+ */
+@Composable
+private fun SubclassPicker(cls: DndClass, savedName: String, classLevel: Int, onChange: (String) -> Unit) {
+    val unlocked = classLevel >= cls.subclassLevel
     // Busca pelo nome sem a trava de nível, para mostrar o que já estava salvo mesmo bloqueado.
-    val official = cls.subclassNamed(character.subclass)
+    val official = cls.subclassNamed(savedName)
     // "Outra" precisa de estado próprio: o nome ainda pode estar vazio enquanto a pessoa digita.
     var customMode by rememberSaveable(cls.id) {
-        mutableStateOf(character.subclass.isNotBlank() && official == null)
+        mutableStateOf(savedName.isNotBlank() && official == null)
     }
     val options = buildList {
         add(SubclassOption.None)
@@ -237,19 +367,20 @@ private fun SubclassPicker(character: Character, stats: CharacterStats, onUpdate
         },
         onSelect = { option ->
             customMode = option == SubclassOption.Custom
-            val name = when (option) {
-                is SubclassOption.Official -> option.subclass.name
-                SubclassOption.Custom -> character.subclass.takeIf { official == null }.orEmpty()
-                SubclassOption.None -> ""
-            }
-            onUpdate { it.copy(subclass = name) }
+            onChange(
+                when (option) {
+                    is SubclassOption.Official -> option.subclass.name
+                    SubclassOption.Custom -> savedName.takeIf { official == null }.orEmpty()
+                    SubclassOption.None -> ""
+                },
+            )
         },
         modifier = Modifier.fillMaxWidth(),
     )
     if (customMode) {
         OutlinedTextField(
-            value = character.subclass,
-            onValueChange = { v -> onUpdate { it.copy(subclass = v) } },
+            value = savedName,
+            onValueChange = onChange,
             label = { Text("Nome da subclasse") },
             singleLine = true,
             enabled = unlocked,
