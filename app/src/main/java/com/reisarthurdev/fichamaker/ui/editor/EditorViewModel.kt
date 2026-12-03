@@ -106,7 +106,7 @@ class EditorViewModel(
     private fun prepareForSave(current: Character): Character {
         val named = current.copy(name = current.name.trim(), updatedAt = System.currentTimeMillis())
         return when (current.sheetType) {
-            SheetType.DND -> named.copy(maxHp = CharacterStats(current).maxHp)
+            SheetType.DND -> named.copy(maxHp = CharacterStats(current).baseMaxHp)
             SheetType.FM -> named.copy(fm = current.fmSheet.copy(maxHp = FmStats(current.fmSheet).maxHp))
             SheetType.MONSTER -> named
         }

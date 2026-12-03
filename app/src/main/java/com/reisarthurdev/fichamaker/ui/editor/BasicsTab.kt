@@ -76,6 +76,7 @@ fun BasicsTab(
             modifier = Modifier.fillMaxWidth(),
         )
 
+        VitalsCard(character, stats, onUpdate)
         ClassSection(character, stats, onUpdate)
         RaceSection(character, stats, onUpdate)
 

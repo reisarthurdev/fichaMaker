@@ -23,6 +23,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,6 +90,15 @@ fun CombatTab(
             LabeledRow("PV atuais") {
                 Stepper(stats.currentHp, { v -> onUpdate { it.copy(currentHp = v) } }, 0..stats.maxHp)
             }
+            // O máximo sobe e desce direto aqui: no automático vira bônus somado à média;
+            // no rolado, ajusta o valor rolado.
+            LabeledRow("PV máximo") {
+                Stepper(
+                    value = stats.maxHp,
+                    onValueChange = { v -> onUpdate { it.withMaxHp(v, stats) } },
+                    range = 1..9_999,
+                )
+            }
             LabeledRow("PV temporários") {
                 Stepper(character.tempHp, { v -> onUpdate { it.copy(tempHp = v) } }, 0..999)
             }
@@ -96,24 +106,42 @@ fun CombatTab(
             LabeledRow("PV máximo automático (média)") {
                 Switch(
                     checked = character.autoMaxHp,
-                    onCheckedChange = { auto -> onUpdate { it.copy(autoMaxHp = auto, maxHp = stats.maxHp) } },
+                    onCheckedChange = { auto -> onUpdate { it.copy(autoMaxHp = auto, maxHp = stats.baseMaxHp) } },
                 )
             }
+            val bonusText = if (character.hpBonus != 0) " ${Rules.formatModifier(character.hpBonus)} de bônus" else ""
             if (character.autoMaxHp) {
-                Text(
-                    "d${stats.hitDie} no 1º nível + ${stats.hitDie / 2 + 1} por nível seguinte, + CON por nível = ${stats.averageMaxHp}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                HelpText(
+                    "d${stats.hitDie} no 1º nível + ${stats.hitDie / 2 + 1} por nível seguinte, + CON por nível = " +
+                        "${stats.averageMaxHp}$bonusText",
                 )
             } else {
                 IntField(
                     value = character.maxHp,
                     onValueChange = { v -> onUpdate { it.copy(maxHp = v) } },
-                    label = "PV máximo (rolado)",
+                    label = "PV rolados",
                     range = 1..9_999,
-                    supportingText = "Média seria ${stats.averageMaxHp}",
+                    supportingText = "Média seria ${stats.averageMaxHp}" + bonusText.ifEmpty { "" },
                     modifier = Modifier.fillMaxWidth(),
                 )
+            }
+        }
+
+        SectionCard("Classe de Armadura") {
+            Text("${stats.armorClass}", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            HelpText("${stats.armorDescription}. Armadura e escudo vêm do que está equipado no Inventário.")
+            // Mexer aqui ajusta o bônus extra (estilo Defesa, anel de proteção...); a base continua automática.
+            LabeledRow("Ajustar CA") {
+                Stepper(
+                    value = stats.armorClass,
+                    onValueChange = { v -> onUpdate { it.withArmorClass(v, stats) } },
+                    range = 0..40,
+                )
+            }
+            if (character.acBonus != 0) {
+                TextButton(onClick = { onUpdate { it.copy(acBonus = 0) } }) {
+                    Text("Voltar para a CA calculada (${stats.armorClass - character.acBonus})")
+                }
             }
         }
 
@@ -204,19 +232,38 @@ fun CombatTab(
             )
         }
 
-        IntField(
-            value = character.acBonus,
-            onValueChange = { v -> onUpdate { it.copy(acBonus = v) } },
-            label = "Bônus extra de CA (itens mágicos, estilo de luta...)",
-            range = -10..20,
-            supportingText = "Somado à CA calculada. Ex.: estilo Defesa (+1), anel de proteção (+1).",
-            modifier = Modifier.fillMaxWidth(),
-        )
         TextAreaField(
             value = character.featuresText,
             onValueChange = { v -> onUpdate { it.copy(featuresText = v) } },
             label = "Talentos e outras características",
         )
+    }
+}
+
+/**
+ * Define o PV máximo mostrado. No automático a diferença vira bônus somado à média;
+ * no rolado, ajusta o valor rolado (o bônus continua separado).
+ */
+internal fun Character.withMaxHp(value: Int, stats: CharacterStats): Character =
+    if (autoMaxHp) copy(hpBonus = value - stats.baseMaxHp) else copy(maxHp = value - hpBonus)
+
+/** Define a CA mostrada: a base continua automática (armadura, DES) e a diferença vai para o bônus extra. */
+internal fun Character.withArmorClass(value: Int, stats: CharacterStats): Character =
+    copy(acBonus = acBonus + value - stats.armorClass)
+
+/** PV e CA com − / +, para ajustar rápido sem ir até a aba Combate. */
+@Composable
+internal fun VitalsCard(character: Character, stats: CharacterStats, onUpdate: (CharacterUpdate) -> Unit) {
+    SectionCard("Vida e defesa") {
+        LabeledRow("PV atuais") {
+            Stepper(stats.currentHp, { v -> onUpdate { it.copy(currentHp = v) } }, 0..stats.maxHp)
+        }
+        LabeledRow("PV máximo") {
+            Stepper(stats.maxHp, { v -> onUpdate { it.withMaxHp(v, stats) } }, 1..9_999)
+        }
+        LabeledRow("Classe de Armadura (CA)") {
+            Stepper(stats.armorClass, { v -> onUpdate { it.withArmorClass(v, stats) } }, 0..40)
+        }
     }
 }
 

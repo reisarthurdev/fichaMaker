@@ -1,6 +1,35 @@
 package com.reisarthurdev.fichamaker.ui.editor
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.reisarthurdev.fichamaker.data.model.SpellInfo
+import com.reisarthurdev.fichamaker.data.rules.SpellCatalog
+import com.reisarthurdev.fichamaker.data.rules.matches
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -57,7 +86,8 @@ fun SpellsTab(
     onUpdate: (CharacterUpdate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var showAddDialog by remember { mutableStateOf(false) }
+    var showCatalog by remember { mutableStateOf(false) }
+    var showCustomDialog by remember { mutableStateOf(false) }
     val casting = stats.spellcasting
 
     TabColumn(modifier) {
@@ -145,7 +175,7 @@ fun SpellsTab(
             )
         }
         Button(
-            onClick = { showAddDialog = true },
+            onClick = { showCatalog = true },
             enabled = stats.canCastSpells,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -179,14 +209,29 @@ fun SpellsTab(
         }
     }
 
-    if (showAddDialog) {
+    if (showCatalog) {
+        SpellCatalogDialog(
+            levels = stats.learnableSpellLevels,
+            classId = stats.spellListClassId,
+            className = if (stats.spellListClassId == stats.dndClass.id) stats.dndClass.name else "Mago",
+            known = character.spells.map { it.name }.toSet(),
+            onAdd = { info -> onUpdate { c -> c.copy(spells = c.spells + info.toEntry()) } },
+            onCustom = {
+                showCatalog = false
+                showCustomDialog = true
+            },
+            onDismiss = { showCatalog = false },
+        )
+    }
+
+    if (showCustomDialog) {
         AddSpellDialog(
             levels = stats.learnableSpellLevels,
             onConfirm = { spell ->
                 onUpdate { it.copy(spells = it.spells + spell) }
-                showAddDialog = false
+                showCustomDialog = false
             },
-            onDismiss = { showAddDialog = false },
+            onDismiss = { showCustomDialog = false },
         )
     }
 }
@@ -209,6 +254,125 @@ private fun SpellRow(
             }
         }
         IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, contentDescription = "Remover magia") }
+    }
+}
+
+/**
+ * Catálogo de magias em tela cheia: busca, filtro por círculo e, por padrão, só a lista da classe.
+ * Só aparecem os círculos que o personagem já alcança. Magia já na ficha fica marcada e não duplica.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SpellCatalogDialog(
+    levels: List<Int>,
+    classId: String,
+    className: String,
+    known: Set<String>,
+    onAdd: (SpellInfo) -> Unit,
+    onCustom: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val catalog by produceState<List<SpellInfo>?>(null) { value = SpellCatalog.load(context) }
+    var query by remember { mutableStateOf("") }
+    var level by remember { mutableStateOf<Int?>(null) }
+    var onlyMyClass by remember { mutableStateOf(true) }
+    val results = remember(catalog, query, level, onlyMyClass) {
+        catalog.orEmpty().filter { spell ->
+            spell.level in levels &&
+                (level == null || spell.level == level) &&
+                (!onlyMyClass || classId in spell.classes) &&
+                spell.matches(query)
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        // Borda a borda, como o catálogo de itens: o último item não fica atrás da barra de navegação.
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            topBar = {
+                TopAppBar(
+                    title = { Text("Magias") },
+                    navigationIcon = {
+                        IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, contentDescription = "Fechar") }
+                    },
+                    actions = {
+                        FilledTonalButton(onClick = onCustom, modifier = Modifier.padding(end = 8.dp)) {
+                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Text("Personalizada", Modifier.padding(start = 8.dp))
+                        }
+                    },
+                )
+            },
+        ) { padding ->
+            Column(
+                Modifier
+                    .padding(padding)
+                    .consumeWindowInsets(padding)
+                    .imePadding(),
+            ) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                )
+                Row(
+                    Modifier
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilterChip(
+                        selected = onlyMyClass,
+                        onClick = { onlyMyClass = !onlyMyClass },
+                        label = { Text("Só $className") },
+                    )
+                    FilterChip(selected = level == null, onClick = { level = null }, label = { Text("Todos") })
+                    levels.forEach { l ->
+                        FilterChip(selected = level == l, onClick = { level = l }, label = { Text(levelLabel(l)) })
+                    }
+                }
+                HorizontalDivider()
+                if (catalog == null) {
+                    Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                }
+                LazyColumn(Modifier.weight(1f)) {
+                    items(results, key = { it.englishName }) { spell ->
+                        val added = spell.name in known
+                        ListItem(
+                            overlineContent = {
+                                Text(levelLabel(spell.level) + if (spell.concentration) " • Concentração" else "")
+                            },
+                            headlineContent = { Text(spell.name) },
+                            supportingContent = {
+                                Column {
+                                    Text(spell.summary)
+                                    Text(
+                                        spell.details,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            },
+                            trailingContent = {
+                                if (added) {
+                                    Icon(Icons.Filled.Check, contentDescription = "Já na ficha", tint = MaterialTheme.colorScheme.primary)
+                                }
+                            },
+                            modifier = Modifier.clickable(enabled = !added) { onAdd(spell) },
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

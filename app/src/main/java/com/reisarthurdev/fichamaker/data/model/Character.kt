@@ -17,23 +17,24 @@ enum class Ability(val label: String, val short: String, val description: String
 
 @Serializable
 enum class Skill(val label: String, val ability: Ability, val description: String) {
+    // Mesma ordem da ficha oficial (alfabética pelos nomes em inglês).
     ACROBATICS("Acrobacia", Ability.DEX, "Equilíbrio, cambalhotas e manobras ágeis."),
     ANIMAL_HANDLING("Adestrar Animais", Ability.WIS, "Acalmar, conduzir ou entender animais."),
     ARCANA("Arcanismo", Ability.INT, "Saber sobre magia, planos e criaturas mágicas."),
     ATHLETICS("Atletismo", Ability.STR, "Escalar, nadar, saltar, agarrar e empurrar."),
-    PERFORMANCE("Atuação", Ability.CHA, "Entreter com música, dança ou teatro."),
     DECEPTION("Enganação", Ability.CHA, "Mentir, blefar e esconder intenções."),
-    STEALTH("Furtividade", Ability.DEX, "Mover-se sem ser visto ou ouvido."),
     HISTORY("História", Ability.INT, "Lembrar eventos, reinos, guerras e lendas."),
-    INTIMIDATION("Intimidação", Ability.CHA, "Influenciar alguém com ameaças."),
     INSIGHT("Intuição", Ability.WIS, "Perceber intenções reais e mentiras."),
+    INTIMIDATION("Intimidação", Ability.CHA, "Influenciar alguém com ameaças."),
     INVESTIGATION("Investigação", Ability.INT, "Deduzir a partir de pistas e achar o que está escondido."),
     MEDICINE("Medicina", Ability.WIS, "Estabilizar feridos e diagnosticar doenças."),
     NATURE("Natureza", Ability.INT, "Terrenos, plantas, animais e clima."),
     PERCEPTION("Percepção", Ability.WIS, "Notar coisas com os sentidos: emboscadas, sons, detalhes."),
+    PERFORMANCE("Atuação", Ability.CHA, "Entreter com música, dança ou teatro."),
     PERSUASION("Persuasão", Ability.CHA, "Convencer com diplomacia e boa conversa."),
-    SLEIGHT_OF_HAND("Prestidigitação", Ability.DEX, "Truques de mão, bater carteiras, esconder objetos."),
     RELIGION("Religião", Ability.INT, "Deuses, ritos, cultos e símbolos sagrados."),
+    SLEIGHT_OF_HAND("Prestidigitação", Ability.DEX, "Truques de mão, bater carteiras, esconder objetos."),
+    STEALTH("Furtividade", Ability.DEX, "Mover-se sem ser visto ou ouvido."),
     SURVIVAL("Sobrevivência", Ability.WIS, "Rastrear, caçar, se orientar e prever o tempo."),
 }
 
@@ -114,6 +115,8 @@ data class Character(
     val deathSuccesses: Int = 0,
     val deathFailures: Int = 0,
     val acBonus: Int = 0,
+    /** PV máximo extra (talento Vigoroso, Resiliência Dracônica, itens...), somado ao automático ou ao rolado. */
+    val hpBonus: Int = 0,
 
     // Inventário
     val inventory: List<InventoryEntry> = emptyList(),

@@ -208,7 +208,10 @@ class CharacterStats(val character: Character) {
         maxOf(1, first + others)
     }
 
-    val maxHp: Int = if (character.autoMaxHp) averageMaxHp else maxOf(1, character.maxHp)
+    /** PV máximo antes do bônus: média automática ou o valor rolado que o jogador digitou. */
+    val baseMaxHp: Int = if (character.autoMaxHp) averageMaxHp else maxOf(1, character.maxHp)
+
+    val maxHp: Int = maxOf(1, baseMaxHp + character.hpBonus)
 
     val currentHp: Int = (character.currentHp ?: maxHp).coerceIn(0, maxHp)
 
@@ -303,6 +306,12 @@ class CharacterStats(val character: Character) {
         casterType == CasterType.PACT && level >= 11 -> 6
         else -> spellSlots.indexOfLast { it > 0 } + 1
     }
+
+    /**
+     * De qual lista do catálogo o personagem aprende. Subclasses conjuradoras de classes que não
+     * conjuram (Cavaleiro Arcano, Trapaceiro Arcano) usam a lista do mago.
+     */
+    val spellListClassId: String = if (dndClass.casterType == CasterType.NONE) "wizard" else dndClass.id
 
     /** Círculos que podem ser adicionados à lista de magias (0 = truque). */
     val learnableSpellLevels: List<Int> = buildList {
