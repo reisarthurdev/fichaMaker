@@ -225,6 +225,8 @@ fun <T> DropdownField(
     modifier: Modifier = Modifier,
     optionDescription: ((T) -> String?)? = null,
     enabled: Boolean = true,
+    /** Opções visíveis mas travadas (ex.: subclasse antes do nível). */
+    optionEnabled: ((T) -> Boolean)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(
@@ -262,6 +264,7 @@ fun <T> DropdownField(
                         onSelect(option)
                         expanded = false
                     },
+                    enabled = optionEnabled?.invoke(option) ?: true,
                     contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
                 )
             }

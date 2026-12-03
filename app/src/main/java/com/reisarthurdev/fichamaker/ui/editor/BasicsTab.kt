@@ -59,6 +59,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.remember
+import com.reisarthurdev.fichamaker.data.rules.SubclassFeatures
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.layout.width
 
 @Composable
 fun BasicsTab(
@@ -157,6 +160,9 @@ private sealed interface SubclassOption {
     data object None : SubclassOption
     data class Official(val subclass: Subclass) : SubclassOption
     data object Custom : SubclassOption
+
+    /** Outra classe no menu de subclasse: escolher adiciona como multiclasse. */
+    data class OtherClass(val dndClass: DndClass) : SubclassOption
 }
 
 @Composable
@@ -188,6 +194,13 @@ private fun ClassSection(character: Character, stats: CharacterStats, onUpdate: 
             savedName = character.subclass,
             classLevel = stats.level,
             onChange = { name -> onUpdate { it.copy(subclass = name) } },
+            // Classes que ainda não estão na ficha aparecem no fim do menu, para virar multiclasse.
+            otherClasses = if (stats.totalLevel < Rules.MAX_LEVEL) {
+                DndClasses.all.filter { c -> c.id != cls.id && stats.extraClasses.none { it.dndClass.id == c.id } }
+            } else {
+                emptyList()
+            },
+            onPickClass = { picked -> onUpdate { it.copy(multiclasses = it.multiclasses + ClassLevel(picked.id)) } },
         )
 
         LabeledRow(if (stats.isMulticlass) "Nível em ${cls.name}" else "Nível") {
@@ -327,7 +340,14 @@ private fun MulticlassSection(character: Character, stats: CharacterStats, onUpd
  * Fica travado até o nível da subclasse naquela classe.
  */
 @Composable
-private fun SubclassPicker(cls: DndClass, savedName: String, classLevel: Int, onChange: (String) -> Unit) {
+private fun SubclassPicker(
+    cls: DndClass,
+    savedName: String,
+    classLevel: Int,
+    onChange: (String) -> Unit,
+    otherClasses: List<DndClass> = emptyList(),
+    onPickClass: (DndClass) -> Unit = {},
+) {
     val unlocked = classLevel >= cls.subclassLevel
     // Busca pelo nome sem a trava de nível, para mostrar o que já estava salvo mesmo bloqueado.
     val official = cls.subclassNamed(savedName)
@@ -339,6 +359,7 @@ private fun SubclassPicker(cls: DndClass, savedName: String, classLevel: Int, on
         add(SubclassOption.None)
         cls.subclasses.forEach { add(SubclassOption.Official(it)) }
         add(SubclassOption.Custom)
+        otherClasses.forEach { add(SubclassOption.OtherClass(it)) }
     }
     val selected = when {
         customMode -> SubclassOption.Custom
@@ -350,30 +371,42 @@ private fun SubclassPicker(cls: DndClass, savedName: String, classLevel: Int, on
         label = "Subclasse (${cls.subclassTitle})",
         options = options,
         selected = selected,
-        enabled = unlocked,
+        // Com outras classes no menu ele abre sempre; só as subclasses ficam travadas até o nível.
+        enabled = unlocked || otherClasses.isNotEmpty(),
+        optionEnabled = { option -> option is SubclassOption.OtherClass || option == SubclassOption.None || unlocked },
         optionLabel = { option ->
             when (option) {
                 SubclassOption.None -> "Nenhuma ainda"
                 is SubclassOption.Official -> "${option.subclass.name} (${option.subclass.source})"
                 SubclassOption.Custom -> "Outra (digitar nome)"
+                is SubclassOption.OtherClass -> "${option.dndClass.name} (multiclasse)"
             }
         },
         optionDescription = { option ->
             when (option) {
-                is SubclassOption.Official -> option.subclass.description
+                is SubclassOption.Official -> option.subclass.description + featureLevelsText(option.subclass)
                 SubclassOption.Custom -> "Homebrew ou de outro livro"
+                is SubclassOption.OtherClass ->
+                    "Adiciona níveis de ${option.dndClass.name}. Requisito: ${Multiclass.requirementText(option.dndClass.id)}."
                 SubclassOption.None -> null
             }
         },
         onSelect = { option ->
-            customMode = option == SubclassOption.Custom
-            onChange(
-                when (option) {
-                    is SubclassOption.Official -> option.subclass.name
-                    SubclassOption.Custom -> savedName.takeIf { official == null }.orEmpty()
-                    SubclassOption.None -> ""
-                },
-            )
+            when (option) {
+                is SubclassOption.OtherClass -> onPickClass(option.dndClass)
+                is SubclassOption.Official -> {
+                    customMode = false
+                    onChange(option.subclass.name)
+                }
+                SubclassOption.Custom -> {
+                    customMode = true
+                    onChange(savedName.takeIf { official == null }.orEmpty())
+                }
+                SubclassOption.None -> {
+                    customMode = false
+                    onChange("")
+                }
+            }
         },
         modifier = Modifier.fillMaxWidth(),
     )
@@ -392,9 +425,51 @@ private fun SubclassPicker(cls: DndClass, savedName: String, classLevel: Int, on
             !unlocked -> "Especialização da classe (${cls.subclassTitle}). Não disponível: libera no nível ${cls.subclassLevel}."
             official != null -> official.description +
                 if (official.thirdCasterAbility != null) " Dá magias: veja a aba Magias." else ""
-            else -> "Especialização da classe (${cls.subclassTitle})."
+            else -> "Especialização da classe (${cls.subclassTitle}). Escolhida no nível ${cls.subclassLevel}."
         },
     )
+    official?.let { SubclassProgression(it, cls, classLevel) }
+}
+
+/** " Características nos níveis 3, 6 e 14." para a descrição no menu. */
+private fun featureLevelsText(subclass: Subclass): String {
+    val levels = SubclassFeatures.of(subclass.name).map { it.level }.distinct()
+    if (levels.isEmpty()) return ""
+    val text = if (levels.size == 1) "${levels[0]}" else levels.dropLast(1).joinToString(", ") + " e " + levels.last()
+    return " Características nos níveis $text."
+}
+
+/**
+ * Tudo que a subclasse dá, nível por nível: o que já liberou aparece normal com um ✓,
+ * o que falta aparece apagado com o nível em que libera.
+ */
+@Composable
+private fun SubclassProgression(subclass: Subclass, cls: DndClass, classLevel: Int) {
+    val features = SubclassFeatures.of(subclass.name)
+    if (features.isEmpty()) return
+    Text(
+        "${subclass.name}: nível ${classLevel} de ${cls.name}",
+        style = MaterialTheme.typography.titleSmall,
+        modifier = Modifier.padding(top = 4.dp),
+    )
+    features.forEach { feature ->
+        val unlocked = feature.level <= classLevel
+        Row(Modifier.alpha(if (unlocked) 1f else 0.5f)) {
+            Text(
+                "Nv ${feature.level}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.width(44.dp).padding(top = 2.dp),
+            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    feature.name + if (unlocked) "  ✓" else "",
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                HelpText(if (unlocked) feature.description else "Libera no nível ${feature.level}. ${feature.description}")
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
