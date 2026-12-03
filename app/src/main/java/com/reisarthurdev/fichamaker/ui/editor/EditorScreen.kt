@@ -17,6 +17,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Backpack
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Casino
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Whatshot
@@ -55,6 +57,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.reisarthurdev.fichamaker.data.model.Character
 import com.reisarthurdev.fichamaker.data.model.SheetType
 import com.reisarthurdev.fichamaker.data.rules.CharacterStats
+import com.reisarthurdev.fichamaker.ui.editor.brutal.BrutalPage
 import com.reisarthurdev.fichamaker.ui.editor.fm.FmPage
 import com.reisarthurdev.fichamaker.ui.editor.monster.MonsterPage
 import kotlinx.coroutines.launch
@@ -89,10 +92,18 @@ private val fmPages = listOf(
     EditorPage("História", Icons.Outlined.AutoStories),
 )
 
+private val brutalPages = listOf(
+    EditorPage("Básico", Icons.Filled.Person),
+    EditorPage("Sobrevivência", Icons.Filled.Casino),
+    EditorPage("Habilidades", Icons.Filled.Star),
+    EditorPage("Apegos", Icons.Filled.Favorite),
+)
+
 private fun pagesFor(type: SheetType) = when (type) {
     SheetType.DND -> dndPages
     SheetType.MONSTER -> monsterPages
     SheetType.FM -> fmPages
+    SheetType.BRUTAL -> brutalPages
 }
 
 /** Aba do nome: é para onde o aviso "Ficha sem nome" leva. */
@@ -202,6 +213,7 @@ fun EditorScreen(
                 SheetType.DND -> DndPage(page, character, viewModel, identity, modifier)
                 SheetType.MONSTER -> MonsterPage(page, character, onUpdate, identity, modifier)
                 SheetType.FM -> FmPage(page, character, onUpdate, identity, modifier)
+                SheetType.BRUTAL -> BrutalPage(page, character, onUpdate, identity, modifier)
             }
         }
     }

@@ -105,7 +105,6 @@ fun InventoryTab(
     TabColumn(modifier) {
         SectionCard("Moedas") {
             CoinsRow(character.coins) { coins -> onUpdate { it.copy(coins = coins) } }
-            HelpText("Cobre, prata, electro, ouro e platina. 1 PO = 10 PP = 100 PC; 1 PE = 5 PP; 1 PL = 10 PO.")
         }
 
         SectionCard("Carga") {
@@ -116,7 +115,7 @@ fun InventoryTab(
                 color = if (ratio > 1f) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
             )
             LinearProgressIndicator(progress = { ratio.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(8.dp))
-            HelpText("Peso de tudo no inventário. O limite é FOR × 7,5 kg; acima disso você não consegue carregar.")
+            HelpText("Limite: FOR × 7,5 kg")
         }
 
         // Seção de itens num tom mais claro que as outras, para destacar o que mais se mexe.
@@ -170,7 +169,6 @@ fun InventoryTab(
 
         SectionCard("Proficiências e idiomas") {
             ClassProficiencies(stats)
-            HelpText("Proficiência significa que você soma o bônus de proficiência ao usar aquilo. Sem ela, armaduras dão desvantagem e armas não somam o bônus.")
             LanguagesSection(stats, onUpdate)
             TextAreaField(
                 value = character.proficienciesText,

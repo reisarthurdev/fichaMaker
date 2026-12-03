@@ -126,7 +126,6 @@ private fun BasicsPage(
                 "${stats.challenge.xp} XP • Proficiência ${Rules.formatModifier(stats.proficiency)}",
                 style = MaterialTheme.typography.titleSmall,
             )
-            HelpText("O ND define o XP que o grupo ganha e o bônus de proficiência usado nos testes treinados.")
         }
     }
 }
@@ -155,7 +154,6 @@ private fun AbilitiesPage(sheet: MonsterSheet, stats: MonsterStats, update: Mons
         }
 
         SectionCard("Testes de resistência") {
-            HelpText("Marque os que a criatura tem treinados: somam a proficiência do ND.")
             Ability.entries.forEach { ability ->
                 CheckRow(
                     label = ability.label,
@@ -169,7 +167,7 @@ private fun AbilitiesPage(sheet: MonsterSheet, stats: MonsterStats, update: Mons
         }
 
         SectionCard("Perícias") {
-            HelpText("Caixa: treinada (+ proficiência). Estrela: especialista (2× proficiência).")
+            HelpText("☆ = especialista")
             Skill.entries.forEach { skill ->
                 val trained = skill in sheet.skillProficiencies
                 val expert = skill in sheet.skillExpertise

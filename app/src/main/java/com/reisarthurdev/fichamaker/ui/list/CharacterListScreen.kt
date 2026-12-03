@@ -74,6 +74,7 @@ import com.reisarthurdev.fichamaker.data.model.Character
 import com.reisarthurdev.fichamaker.data.rules.summary
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.filled.Whatshot
+import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.Pets
 import com.reisarthurdev.fichamaker.data.model.SheetType
 import com.reisarthurdev.fichamaker.ui.components.Avatar
@@ -546,6 +547,7 @@ private val SheetType.icon: ImageVector
         SheetType.DND -> Icons.Filled.Shield
         SheetType.MONSTER -> Icons.Filled.Pets
         SheetType.FM -> Icons.Filled.Whatshot
+        SheetType.BRUTAL -> Icons.Filled.Casino
     }
 
 /** Escolha da ficha com que o jogador entra na sala. */

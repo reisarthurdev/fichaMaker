@@ -8,6 +8,7 @@ enum class SheetType(val label: String, val description: String) {
     DND("D&D 5e", "Personagem jogador com classe, raça, magias e inventário."),
     MONSTER("Monstro", "Bloco de estatísticas de criatura para o mestre: ND, ações e defesas."),
     FM("Feiticeiros & Maldições", "Feiticeiro jujutsu: especialização, origem, energia amaldiçoada e técnica."),
+    BRUTAL("Brutal", "Sobrevivente de slasher: arquétipo, pilha de dados, tensão e feridas."),
 }
 
 /**
@@ -160,6 +161,7 @@ fun newSheet(type: SheetType): Character = when (type) {
     SheetType.DND -> Character()
     SheetType.MONSTER -> Character(sheetType = type, monster = MonsterSheet())
     SheetType.FM -> Character(sheetType = type, fm = FmSheet())
+    SheetType.BRUTAL -> Character(sheetType = type, brutal = BrutalSheet())
 }
 
 /** Dados de monstro garantidos (fichas importadas podem vir sem o bloco). */
@@ -167,3 +169,45 @@ val Character.monsterSheet: MonsterSheet get() = monster ?: MonsterSheet()
 
 /** Dados de F&M garantidos. */
 val Character.fmSheet: FmSheet get() = fm ?: FmSheet()
+
+/** Dados de Brutal garantidos. */
+val Character.brutalSheet: BrutalSheet get() = brutal ?: BrutalSheet()
+
+/** Os cinco atributos de Brutal; cada arquétipo é especialista em dois. */
+@Serializable
+enum class BrutalAttribute(val label: String, val description: String) {
+    FORCA("Força", "Potência física"),
+    AGILIDADE("Agilidade", "Velocidade, destreza, reflexos"),
+    ASTUCIA("Astúcia", "Conhecimento, raciocínio"),
+    VIGOR("Vigor", "Resiliência física"),
+    CARISMA("Carisma", "Habilidade interpessoal"),
+}
+
+/**
+ * Ficha de Brutal RPG (playtest). Nome, jogador, foto, idade e história ficam no [Character].
+ * A pilha de dados é a vida da sobrevivente: chega a 0 e ela não testa mais.
+ */
+@Serializable
+data class BrutalSheet(
+    val archetypeId: String = "atleta",
+    val pronouns: String = "",
+    /** Nomes das habilidades do arquétipo que a sobrevivente tem (1 na criação, mais com cicatrizes). */
+    val abilities: Set<String> = emptySet(),
+    /** Habilidades vindas de outros arquétipos (cicatriz de quem morreu no thriller). */
+    val borrowedAbilities: List<NamedEntry> = emptyList(),
+    val dice: Int = 6,
+    val escapeDice: Int = 0,
+    val tension: Int = 0,
+    /** Dado marcador de ferida: chegar a 6 é morte. */
+    val wound: Int = 0,
+    /** Sequelas acumulam até 5 e são o piso da ferida. */
+    val sequela: Int = 0,
+    /** Especialidades incapacitadas (recuperadas com Tomar Jeito). */
+    val incapacitated: Set<BrutalAttribute> = emptySet(),
+    /** Recursos da cena: [NamedEntry.amount] são os usos restantes (1 a 3). */
+    val resources: List<NamedEntry> = emptyList(),
+    val iconicItem: String = "",
+    val affectiveRelation: String = "",
+    val darkDesire: String = "",
+    val appearance: String = "",
+)

@@ -64,17 +64,7 @@ fun AbilitiesTab(
     var rollKey by remember { mutableIntStateOf(0) }
     TabColumn(modifier) {
         SectionCard("Gerar atributos") {
-            HelpText(
-                "O número grande é o valor total; " +
-                    "o modificador (ex.: +2) é o que você soma nas rolagens. Aqui você ajusta o valor base, " +
-                    "sem a raça, que é somada sozinha.",
-            )
-            HelpText(
-                "Array padrão: usa 15, 14, 13, 12, 10, 8. Rolar: 4d6 descartando o menor, seis vezes. " +
-                    "Compra de pontos: começa tudo em 8 e você tem 27 pontos (máx. 15 antes da raça). " +
-                    "Os dois primeiros distribuem na prioridade de ${cls.name}: " +
-                    "${cls.abilityPriority.joinToString(" > ") { it.short }}.",
-            )
+            HelpText("Array: 15, 14, 13, 12, 10, 8 • Rolar: 4d6 sem o menor • Compra: 27 pontos")
             // Linha 1: array padrão e compra de pontos dividindo a largura; linha 2: rolagem ocupando tudo.
             // Sem ícone e com quebra de linha permitida: em telas estreitas (ou fonte grande) o texto
             // inteiro cabe em vez de ser cortado.
@@ -123,7 +113,6 @@ fun AbilitiesTab(
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                 )
-                HelpText("Use + e − em cada atributo. Valores de 8 a 15; subir custa mais a partir de 13.")
             }
         }
 
@@ -147,11 +136,7 @@ fun AbilitiesTab(
         }
 
         SectionCard("Testes de resistência") {
-            HelpText(
-                "Rolagem para resistir a perigos (veneno, magia, armadilha): d20 + modificador, " +
-                    "+ proficiência nos marcados. ${cls.name} é proficiente em " +
-                    "${cls.savingThrows.joinToString(" e ") { it.label }}.",
-            )
+            HelpText("Proficiente: ${cls.savingThrows.joinToString(" e ") { it.label }}")
             Ability.entries.forEach { ability ->
                 val proficient = ability in cls.savingThrows
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -169,10 +154,6 @@ fun AbilitiesTab(
 
         SectionCard("Perícias") {
             val options = cls.skillOptions
-            HelpText(
-                "Teste de perícia = d20 + modificador do atributo + proficiência (se marcada). " +
-                    "O mestre pede quando o resultado é incerto.",
-            )
             Text(
                 buildString {
                     append(
@@ -188,15 +169,7 @@ fun AbilitiesTab(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            HelpText(
-                if (stats.expertiseAllowed > 0) {
-                    "☆ = especialização: dobra a proficiência numa perícia que você já tem. " +
-                        "Usadas: ${stats.expertiseUsed}/${stats.expertiseAllowed}."
-                } else {
-                    "☆ = especialização (dobra a proficiência). ${cls.name} não tem especialização neste nível: " +
-                        "ladino ganha no 1º, bardo no 3º."
-                },
-            )
+            if (stats.expertiseAllowed > 0) HelpText("☆ Especialização: ${stats.expertiseUsed}/${stats.expertiseAllowed}")
             Skill.entries.forEach { skill ->
                 SkillRow(
                     skill = skill,
@@ -222,7 +195,6 @@ fun AbilitiesTab(
                 style = MaterialTheme.typography.titleSmall,
                 modifier = Modifier.padding(top = 4.dp),
             )
-            HelpText("10 + Percepção. O mestre usa para saber se você nota algo sem rolar.")
         }
     }
 }
@@ -250,11 +222,6 @@ private fun AbilityCard(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(ability.label, style = MaterialTheme.typography.labelLarge)
-            HelpText(
-                ability.description,
-                modifier = Modifier.padding(horizontal = 8.dp),
-                textAlign = TextAlign.Center,
-            )
             Text("$shown", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
             Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(50)) {
                 Text(
@@ -306,7 +273,6 @@ private fun SkillRow(
         )
         Column(Modifier.weight(1f)) {
             Text(skill.label, style = MaterialTheme.typography.bodyLarge)
-            HelpText(skill.description)
             val tags = listOfNotNull(skill.ability.short, granted, "classe".takeIf { isClassOption && granted == null })
             Text(
                 tags.joinToString(" • "),

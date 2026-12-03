@@ -35,6 +35,7 @@ import com.reisarthurdev.fichamaker.data.rules.Feature
 import com.reisarthurdev.fichamaker.data.rules.Rules
 import com.reisarthurdev.fichamaker.data.rules.formatMeters
 import com.reisarthurdev.fichamaker.ui.components.HelpText
+import com.reisarthurdev.fichamaker.ui.components.firstSentence
 import com.reisarthurdev.fichamaker.ui.components.IntField
 import com.reisarthurdev.fichamaker.ui.components.LabeledRow
 import com.reisarthurdev.fichamaker.ui.components.SectionCard
@@ -62,20 +63,11 @@ fun CombatTab(
             StatTile("Percepção passiva", "${stats.passivePerception}", Icons.Filled.Visibility, Modifier.weight(1f))
             StatTile("Dados de vida", stats.hitDiceText, Icons.Filled.Casino, Modifier.weight(1f))
         }
-        HelpText(
-            "Classe de Armadura (${stats.armorDescription}): o número que o inimigo precisa tirar pra te acertar. " +
-                "Vem da armadura e escudo equipados no Inventário.\n" +
-                "Iniciativa: modificador de DES, somado ao d20 que define a ordem dos turnos.\n" +
-                "Deslocamento: quanto você anda por turno.\n" +
-                "Proficiência: bônus somado em tudo em que você é treinado; cresce com o nível.\n" +
-                "Dado de vida: o dado de PV da classe, usado também para curar no descanso curto.",
-        )
 
         FilledTonalButton(onClick = onLongRest, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Filled.Bedtime, contentDescription = null, modifier = Modifier.size(18.dp))
             Text("Descanso longo", Modifier.padding(start = 8.dp))
         }
-        HelpText("8 horas de descanso: PV cheios, espaços de magia de volta e metade dos dados de vida recuperados.")
 
         SectionCard("Pontos de vida") {
             Text(
@@ -87,7 +79,6 @@ fun CombatTab(
                 progress = { stats.currentHp.toFloat() / stats.maxHp },
                 modifier = Modifier.fillMaxWidth().height(8.dp),
             )
-            HelpText("Pontos de vida: ao chegar a 0 você cai inconsciente. PV temporários são gastos primeiro e não somam com cura.")
             LabeledRow("PV atuais") {
                 Stepper(stats.currentHp, { v -> onUpdate { it.copy(currentHp = v) } }, 0..stats.maxHp)
             }
@@ -112,11 +103,7 @@ fun CombatTab(
             }
             val bonusText = if (character.hpBonus != 0) " ${Rules.formatModifier(character.hpBonus)} de bônus" else ""
             if (character.autoMaxHp) {
-                HelpText(
-                    (if (stats.isMulticlass) "Dado cheio no 1º nível da classe principal + média do dado de cada classe nos outros, + CON por nível = "
-                    else "d${stats.hitDie} no 1º nível + ${stats.hitDie / 2 + 1} por nível seguinte, + CON por nível = ") +
-                        "${stats.averageMaxHp}$bonusText",
-                )
+                HelpText("Média ${stats.averageMaxHp}$bonusText")
             } else {
                 IntField(
                     value = character.maxHp,
@@ -131,7 +118,7 @@ fun CombatTab(
 
         SectionCard("Classe de Armadura") {
             Text("${stats.armorClass}", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            HelpText("${stats.armorDescription}. Armadura e escudo vêm do que está equipado no Inventário.")
+            HelpText(stats.armorDescription)
             // Mexer aqui ajusta o bônus extra (estilo Defesa, anel de proteção...); a base continua automática.
             LabeledRow("Ajustar CA") {
                 Stepper(
@@ -151,23 +138,14 @@ fun CombatTab(
             LabeledRow("Usados de ${stats.hitDiceText}") {
                 Stepper(character.hitDiceUsed, { v -> onUpdate { it.copy(hitDiceUsed = v) } }, 0..stats.totalLevel)
             }
-            HelpText("No descanso curto (1 hora), gaste dados: role cada um, some CON e recupere esse tanto de PV.")
         }
 
         SectionCard("Testes contra a morte") {
             DeathSaveRow("Sucessos", character.deathSuccesses) { v -> onUpdate { it.copy(deathSuccesses = v) } }
             DeathSaveRow("Fracassos", character.deathFailures) { v -> onUpdate { it.copy(deathFailures = v) } }
-            HelpText(
-                "Com 0 PV, role um d20 por turno: 10 ou mais é sucesso. 3 sucessos estabiliza, 3 fracassos morre. " +
-                    "Tirar 1 conta 2 fracassos; tirar 20 volta com 1 PV.",
-            )
         }
 
         SectionCard("Ataques") {
-            HelpText(
-                "Número grande: bônus de ataque (d20 + isso contra a CA do alvo). Dano: dado da arma + modificador. " +
-                    "Acuidade usa o maior entre FOR e DES; armas à distância usam DES.",
-            )
             if (stats.attacks.isEmpty()) {
                 Text(
                     "Nenhuma arma equipada. Adicione e equipe armas no Inventário.",
@@ -199,7 +177,6 @@ fun CombatTab(
 
         if (stats.classResources.isNotEmpty()) {
             SectionCard(if (stats.isMulticlass) "Recursos das classes" else "Recursos de ${stats.dndClass.name}") {
-                HelpText("Usos e valores das habilidades da classe no seu nível atual.")
                 stats.classResources.forEach { (label, value) ->
                     LabeledRow(label) { Text(value, style = MaterialTheme.typography.titleSmall) }
                 }
@@ -210,12 +187,11 @@ fun CombatTab(
         stats.classes.forEach { entry ->
             val features = if (entry.primary) stats.unlockedFeatures else stats.extraFeatures.first { it.first == entry }.second
             SectionCard("${entry.dndClass.name} (nível ${entry.level})") {
-                HelpText("Habilidades que a classe já liberou. As próximas aparecem ao subir de nível.")
-                features.forEach { feature -> FeatureRow(feature) }
+                features.forEach { feature -> FeatureRow(feature.level, feature.name, feature.description) }
                 entry.subclass?.let { subclass ->
                     HorizontalDivider()
                     Text(subclass.name, style = MaterialTheme.typography.titleSmall)
-                    HelpText(subclass.description)
+                    HelpText(subclass.description.firstSentence())
                 }
             }
         }
@@ -254,22 +230,6 @@ internal fun VitalsCard(character: Character, stats: CharacterStats, onUpdate: (
         }
         LabeledRow("Classe de Armadura (CA)") {
             Stepper(stats.armorClass, { v -> onUpdate { it.withArmorClass(v, stats) } }, 0..40)
-        }
-    }
-}
-
-@Composable
-private fun FeatureRow(feature: Feature) {
-    Row {
-        Text(
-            "Nv ${feature.level}",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(end = 12.dp, top = 2.dp),
-        )
-        Column {
-            Text(feature.name, style = MaterialTheme.typography.titleSmall)
-            HelpText(feature.description)
         }
     }
 }

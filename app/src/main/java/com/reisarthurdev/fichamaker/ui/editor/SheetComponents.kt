@@ -13,6 +13,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -33,6 +35,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -106,7 +112,6 @@ fun EntryListSection(
     fun replace(entry: NamedEntry) = onChange(entries.map { if (it.id == entry.id) entry else it })
 
     SectionCard(title, modifier.animateContentSize()) {
-        help?.let { HelpText(it) }
         if (entries.isEmpty()) {
             HelpText(emptyText, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
         }
@@ -209,7 +214,6 @@ fun ResourceCard(title: String, remaining: Int, max: Int, onRemainingChange: (In
             modifier = Modifier.fillMaxWidth().height(8.dp),
         )
         LabeledRow("Restantes") { Stepper(remaining, onRemainingChange, 0..max) }
-        help?.let { HelpText(it) }
     }
 }
 
@@ -239,7 +243,6 @@ fun AttributeCard(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(label, style = MaterialTheme.typography.labelLarge)
-            HelpText(description, modifier = Modifier.padding(horizontal = 8.dp), textAlign = TextAlign.Center)
             Text("$shownValue", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
             Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(50)) {
                 Text(
@@ -264,5 +267,46 @@ fun AttributeCard(
                 color = MaterialTheme.colorScheme.primary,
             )
         }
+    }
+}
+
+/** Característica de classe/subclasse: "Nv X" e nome; tocar mostra a descrição. Bloqueada fica apagada. */
+@Composable
+fun FeatureRow(level: Int, name: String, description: String, unlocked: Boolean = true) =
+    ExpandableRow(name, description, tag = "Nv $level", enabled = unlocked)
+
+/**
+ * Linha que mostra só o título e abre o texto ao tocar, para listas longas não poluírem a tela.
+ * [tag] aparece à esquerda (nível, custo...); [enabled] falso deixa a linha apagada.
+ */
+@Composable
+fun ExpandableRow(title: String, description: String, tag: String? = null, enabled: Boolean = true) {
+    var expanded by rememberSaveable(title, tag) { mutableStateOf(false) }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .alpha(if (enabled) 1f else 0.5f)
+            .clip(MaterialTheme.shapes.small)
+            .clickable { expanded = !expanded }
+            .animateContentSize()
+            .padding(vertical = 4.dp),
+    ) {
+        tag?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.width(44.dp).padding(top = 2.dp),
+            )
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            if (expanded) HelpText(description)
+        }
+        Icon(
+            if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+            contentDescription = if (expanded) "Esconder descrição" else "Mostrar descrição",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }

@@ -2,6 +2,7 @@ package com.reisarthurdev.fichamaker.data.rules
 
 import com.reisarthurdev.fichamaker.data.model.Character
 import com.reisarthurdev.fichamaker.data.model.SheetType
+import com.reisarthurdev.fichamaker.data.model.brutalSheet
 import com.reisarthurdev.fichamaker.data.model.fmSheet
 import com.reisarthurdev.fichamaker.data.model.monsterSheet
 
@@ -43,6 +44,18 @@ fun Character.summary(): SheetSummary = when (sheetType) {
             maxHp = stats.maxHp,
             defenseLabel = "CA",
             defenseValue = sheet.armorClass,
+        )
+    }
+    SheetType.BRUTAL -> {
+        val stats = BrutalStats(brutalSheet)
+        SheetSummary(
+            subtitle = "Brutal • ${stats.archetype.name}",
+            detail = "Ferida ${brutalSheet.wound} • sequela ${brutalSheet.sequela}",
+            // Na barra e no "PV" dos cartões entra a pilha de dados, que é a vida em Brutal.
+            currentHp = brutalSheet.dice,
+            maxHp = BrutalRules.MAX_DICE,
+            defenseLabel = "PT",
+            defenseValue = brutalSheet.tension,
         )
     }
     SheetType.FM -> {

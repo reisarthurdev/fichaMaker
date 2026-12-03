@@ -54,6 +54,7 @@ import com.reisarthurdev.fichamaker.data.rules.Rules
 import com.reisarthurdev.fichamaker.data.rules.formatMeters
 import com.reisarthurdev.fichamaker.ui.components.DropdownField
 import com.reisarthurdev.fichamaker.ui.components.HelpText
+import com.reisarthurdev.fichamaker.ui.components.firstSentence
 import com.reisarthurdev.fichamaker.ui.components.IntField
 import com.reisarthurdev.fichamaker.ui.components.LabeledRow
 import com.reisarthurdev.fichamaker.ui.components.SectionCard
@@ -131,7 +132,7 @@ private fun BasicsPage(
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
-            HelpText(stats.origin.description)
+            HelpText(stats.origin.description.firstSentence())
             if (stats.origin.hasClans) {
                 DropdownField(
                     label = "Clã",
@@ -144,7 +145,7 @@ private fun BasicsPage(
                 )
                 stats.clan?.let { clan ->
                     val attributes = clan.attributes.takeIf { it.isNotEmpty() }?.joinToString(" e ") { it.label } ?: "quaisquer"
-                    HelpText("Atributos do clã: $attributes. Técnicas herdadas: ${clan.techniques}. Treina 2 perícias do clã.")
+                    HelpText("Atributos: $attributes • Técnicas: ${clan.techniques}")
                 }
             }
         }
@@ -163,8 +164,8 @@ private fun BasicsPage(
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
-            HelpText(stats.specialization.description)
-            HelpText("Treinamentos: ${stats.specialization.trainingText}")
+            HelpText(stats.specialization.description.firstSentence())
+            HelpText(stats.specialization.trainingText)
             DropdownField(
                 label = "Atributo chave",
                 options = stats.specialization.keyAttributes,
@@ -173,7 +174,6 @@ private fun BasicsPage(
                 onSelect = { a -> update { it.copy(keyAttribute = a) } },
                 modifier = Modifier.fillMaxWidth(),
             )
-            HelpText("Usado na CD das habilidades da especialização.")
             if (!stats.usesStamina) {
                 DropdownField(
                     label = "Atributo da técnica",
@@ -183,7 +183,6 @@ private fun BasicsPage(
                     onSelect = { a -> update { it.copy(techniqueAttribute = a) } },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                HelpText("Atributo do seu jujutsu: ataques amaldiçoados, CD de feitiços e aptidões.")
             }
         }
 
@@ -235,11 +234,7 @@ private fun AttributesPage(stats: FmStats, update: FmUpdate, modifier: Modifier)
 
     TabColumn(modifier) {
         SectionCard("Gerar atributos") {
-            HelpText(
-                "Valores fixos: 15, 14, 13, 12, 10, 8. Rolar: 4d6 descartando o menor, seis vezes. " +
-                    "Compra de pontos: tudo começa em 10 e você tem ${FmRules.POINT_BUY_BUDGET} pontos (8 a 15). " +
-                    "Os maiores vão para o atributo chave e o da técnica.",
-            )
+            HelpText("Fixos: 15, 14, 13, 12, 10, 8 • Rolar: 4d6 sem o menor • Compra: ${FmRules.POINT_BUY_BUDGET} pontos")
             val buttonPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
@@ -348,7 +343,6 @@ private fun SkillsSection(stats: FmStats, update: FmUpdate) {
             onSelect = { a -> update { it.copy(learningAttribute = a) } },
             modifier = Modifier.fillMaxWidth(),
         )
-        HelpText("Você treina perícias extras igual ao modificador escolhido. A escolha é definitiva.")
         val count = stats.trainedSkillCount
         Text(
             "Treinadas: $count de ${stats.expectedSkills}",
@@ -358,8 +352,7 @@ private fun SkillsSection(stats: FmStats, update: FmUpdate) {
         HelpText(
             "Especialização ${stats.specialization.skillCount}" +
                 (if (stats.origin.extraSkills > 0) " + origem ${stats.origin.extraSkills}" else "") +
-                " + ${sheet.learningAttribute.short} ${stats.mod(sheet.learningAttribute).coerceAtLeast(0)}. " +
-                "Caixa: treinada. Estrela: mestre (+metade do bônus de treinamento).",
+                " + ${sheet.learningAttribute.short} ${stats.mod(sheet.learningAttribute).coerceAtLeast(0)}",
         )
         FmSkill.entries.forEach { skill ->
             TrainingRow(
@@ -390,7 +383,7 @@ private fun SavesSection(stats: FmStats, update: FmUpdate) {
     val spec = stats.specialization
     SectionCard("Testes de resistência") {
         val options = spec.saveOptions.joinToString(if (spec.saveCount > 1) " e " else " ou ") { it.label }
-        HelpText("Da especialização: $options. Estrela: mestre (sucesso crítico ao passar a CD por 10).")
+        HelpText("Da especialização: $options")
         FmSave.entries.forEach { save ->
             TrainingRow(
                 label = save.label,
@@ -430,7 +423,7 @@ private fun TrainingRow(
         Checkbox(checked = trained, onCheckedChange = onTrained)
         Column(Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.bodyLarge)
-            HelpText(tags)
+            HelpText(tags.substringBefore(" • ").let { short -> if (tags.contains("só treinada")) "$short • só treinada" else short })
         }
         IconToggleButton(checked = master, onCheckedChange = onMaster) {
             Icon(if (master) Icons.Filled.Star else Icons.Outlined.StarOutline, contentDescription = "Mestre")
@@ -483,10 +476,6 @@ private fun CombatPage(stats: FmStats, update: FmUpdate, modifier: Modifier) {
                 StatTile("Ataque amaldiçoado", Rules.formatModifier(stats.cursedAttack), Icons.Filled.Bolt, Modifier.weight(1f))
             }
         }
-        HelpText(
-            "Defesa: 10 + DES + metade do nível. Atenção: 10 + Percepção. " +
-                "CDs: 10 + metade do nível + atributo + treinamento.",
-        )
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalButton(
@@ -504,7 +493,6 @@ private fun CombatPage(stats: FmStats, update: FmUpdate, modifier: Modifier) {
                 Text("Descanso longo", Modifier.padding(start = 8.dp))
             }
         }
-        HelpText("Curto: recupera metade do ${stats.energyLabel} máximo. Longo: PV, ${stats.energyLabel} e dados de vida cheios.")
 
         HitPointsCard(
             current = stats.currentHp,
@@ -522,9 +510,7 @@ private fun CombatPage(stats: FmStats, update: FmUpdate, modifier: Modifier) {
             }
             val spec = stats.specialization
             if (sheet.autoMaxHp) {
-                HelpText(
-                    "${spec.firstLevelHp} no 1º nível + ${spec.fixedHpPerLevel} por nível seguinte, + CON por nível = ${stats.averageMaxHp}",
-                )
+                HelpText("Valor fixo: ${stats.averageMaxHp}")
             } else {
                 IntField(
                     value = sheet.maxHp,
@@ -570,7 +556,6 @@ private fun CombatPage(stats: FmStats, update: FmUpdate, modifier: Modifier) {
             LabeledRow("Usados de ${stats.level}d${stats.specialization.hitDie}") {
                 Stepper(sheet.hitDiceUsed, { v -> update { it.copy(hitDiceUsed = v) } }, 0..stats.level)
             }
-            HelpText("No descanso curto, role os dados gastos e some CON em cada um para curar.")
         }
 
         SectionCard("Ajustes") {
@@ -605,7 +590,7 @@ private fun TechniquePage(stats: FmStats, update: FmUpdate, modifier: Modifier) 
                     modifier = Modifier.fillMaxWidth(),
                 )
                 TextAreaField(sheet.techniqueDescription, { v -> update { it.copy(techniqueDescription = v) } }, "Como funciona")
-                HelpText("Começa com 2 feitiços. CD ${stats.techniqueDc}, ataque ${Rules.formatModifier(stats.cursedAttack)}.")
+                HelpText("CD ${stats.techniqueDc} • ataque ${Rules.formatModifier(stats.cursedAttack)}")
             }
             EntryListSection(
                 title = "Feitiços",
@@ -703,7 +688,6 @@ private fun StoryPage(character: Character, onUpdate: (CharacterUpdate) -> Unit,
             TextAreaField(character.bonds, { v -> onUpdate { it.copy(bonds = v) } }, "Ligações", minLines = 2)
             TextAreaField(character.flaws, { v -> onUpdate { it.copy(flaws = v) } }, "Complicações", minLines = 2)
             TextAreaField(character.fmSheet.innateDomain, { v -> update { it.copy(innateDomain = v) } }, "Domínio inato", minLines = 2)
-            HelpText("Domínio inato: o \"espaço interior\" do personagem. Qual lugar define quem ele é?")
         }
         SectionCard("Aparência") {
             listOf(

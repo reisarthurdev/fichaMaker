@@ -40,6 +40,7 @@ import com.reisarthurdev.fichamaker.data.rules.formatMeters
 import com.reisarthurdev.fichamaker.ui.components.Avatar
 import com.reisarthurdev.fichamaker.ui.components.DropdownField
 import com.reisarthurdev.fichamaker.ui.components.HelpText
+import com.reisarthurdev.fichamaker.ui.components.firstSentence
 import com.reisarthurdev.fichamaker.ui.components.IntField
 import com.reisarthurdev.fichamaker.ui.components.LabeledRow
 import com.reisarthurdev.fichamaker.ui.components.SectionCard
@@ -107,7 +108,6 @@ fun BasicsTab(
                 onSelect = { bg -> onUpdate { it.copy(backgroundId = bg.id) } },
                 modifier = Modifier.fillMaxWidth(),
             )
-            HelpText("O que o personagem fazia antes de aventurar. Dá 2 perícias (marcadas sozinhas em Atributos) e outras proficiências.")
             if (stats.background.skills.isNotEmpty()) {
                 Text(
                     "Perícias: ${stats.background.skills.joinToString(", ") { it.label }}" +
@@ -123,14 +123,12 @@ fun BasicsTab(
                 onSelect = { a -> onUpdate { it.copy(alignment = a) } },
                 modifier = Modifier.fillMaxWidth(),
             )
-            HelpText("Bússola moral: Leal × Caótico (respeito a regras) e Bom × Mau (altruísmo). Guia a interpretação, não muda números.")
         }
 
         SectionCard("Inspiração") {
             LabeledRow("O mestre concedeu inspiração") {
                 Switch(checked = character.inspiration, onCheckedChange = { v -> onUpdate { it.copy(inspiration = v) } })
             }
-            HelpText("Prêmio por boa interpretação. Gaste para ter vantagem em uma rolagem.")
         }
     }
 }
@@ -187,7 +185,7 @@ private fun ClassSection(character: Character, stats: CharacterStats, onUpdate: 
             },
             modifier = Modifier.fillMaxWidth(),
         )
-        HelpText(cls.description)
+        HelpText(cls.description.firstSentence())
 
         SubclassPicker(
             cls = cls,
@@ -212,10 +210,6 @@ private fun ClassSection(character: Character, stats: CharacterStats, onUpdate: 
                 style = MaterialTheme.typography.titleSmall,
             )
         }
-        HelpText(
-            "Define o bônus de proficiência (${Rules.formatModifier(stats.proficiency)}), os PV e as características liberadas. " +
-                "Sobe com XP ou quando o mestre decidir.",
-        )
         IntField(
             value = character.experience,
             onValueChange = { v -> onUpdate { it.copy(experience = v) } },
@@ -238,9 +232,7 @@ private fun ClassSection(character: Character, stats: CharacterStats, onUpdate: 
                 leadingIcon = { Icon(Icons.AutoMirrored.Filled.TrendingUp, contentDescription = null) },
             )
         }
-        HelpText(
-            "Proficiências da classe. Armaduras: ${cls.armorText}. Armas: ${cls.weaponText}. Ferramentas: ${cls.toolText}.",
-        )
+        HelpText("Armaduras: ${cls.armorText} • Armas: ${cls.weaponText} • Ferramentas: ${cls.toolText}")
     }
 
     MulticlassSection(character, stats, onUpdate)
@@ -258,7 +250,6 @@ private fun MulticlassSection(character: Character, stats: CharacterStats, onUpd
     }
 
     SectionCard("Multiclasse") {
-        HelpText("Níveis em outra classe, como um bardo que também é guerreiro. A soma dos níveis vai até 20.")
         character.multiclasses.forEachIndexed { index, saved ->
             val entry = stats.extraClasses.firstOrNull { it.dndClass.id == saved.classId } ?: return@forEachIndexed
             val cls = entry.dndClass
@@ -294,7 +285,7 @@ private fun MulticlassSection(character: Character, stats: CharacterStats, onUpd
                 classLevel = entry.level,
                 onChange = { name -> updateExtra(index) { it.copy(subclass = name) } },
             )
-            HelpText("Ganha ao entrar: ${gain.text}.")
+            HelpText("Ganha: ${gain.text}")
             if (!Multiclass.meetsRequirement(cls.id, stats.scores) || !Multiclass.meetsRequirement(stats.dndClass.id, stats.scores)) {
                 Text(
                     "Pelas regras precisa de ${Multiclass.requirementText(cls.id)} e ${Multiclass.requirementText(stats.dndClass.id)} " +
@@ -384,7 +375,7 @@ private fun SubclassPicker(
         },
         optionDescription = { option ->
             when (option) {
-                is SubclassOption.Official -> option.subclass.description + featureLevelsText(option.subclass)
+                is SubclassOption.Official -> option.subclass.description
                 SubclassOption.Custom -> "Homebrew ou de outro livro"
                 is SubclassOption.OtherClass ->
                     "Adiciona níveis de ${option.dndClass.name}. Requisito: ${Multiclass.requirementText(option.dndClass.id)}."
@@ -423,26 +414,14 @@ private fun SubclassPicker(
     HelpText(
         when {
             !unlocked -> "Especialização da classe (${cls.subclassTitle}). Não disponível: libera no nível ${cls.subclassLevel}."
-            official != null -> official.description +
-                if (official.thirdCasterAbility != null) " Dá magias: veja a aba Magias." else ""
-            else -> "Especialização da classe (${cls.subclassTitle}). Escolhida no nível ${cls.subclassLevel}."
+            official != null -> official.description.firstSentence()
+            else -> "Escolhida no nível ${cls.subclassLevel}."
         },
     )
     official?.let { SubclassProgression(it, cls, classLevel) }
 }
 
-/** " Características nos níveis 3, 6 e 14." para a descrição no menu. */
-private fun featureLevelsText(subclass: Subclass): String {
-    val levels = SubclassFeatures.of(subclass.name).map { it.level }.distinct()
-    if (levels.isEmpty()) return ""
-    val text = if (levels.size == 1) "${levels[0]}" else levels.dropLast(1).joinToString(", ") + " e " + levels.last()
-    return " Características nos níveis $text."
-}
-
-/**
- * Tudo que a subclasse dá, nível por nível: o que já liberou aparece normal com um ✓,
- * o que falta aparece apagado com o nível em que libera.
- */
+/** Tudo que a subclasse dá, nível por nível; o que ainda não liberou fica apagado. Toque abre a descrição. */
 @Composable
 private fun SubclassProgression(subclass: Subclass, cls: DndClass, classLevel: Int) {
     val features = SubclassFeatures.of(subclass.name)
@@ -453,22 +432,7 @@ private fun SubclassProgression(subclass: Subclass, cls: DndClass, classLevel: I
         modifier = Modifier.padding(top = 4.dp),
     )
     features.forEach { feature ->
-        val unlocked = feature.level <= classLevel
-        Row(Modifier.alpha(if (unlocked) 1f else 0.5f)) {
-            Text(
-                "Nv ${feature.level}",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.width(44.dp).padding(top = 2.dp),
-            )
-            Column(Modifier.weight(1f)) {
-                Text(
-                    feature.name + if (unlocked) "  ✓" else "",
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                HelpText(if (unlocked) feature.description else "Libera no nível ${feature.level}. ${feature.description}")
-            }
-        }
+        FeatureRow(feature.level, feature.name, feature.description, unlocked = feature.level <= classLevel)
     }
 }
 
@@ -486,7 +450,7 @@ private fun RaceSection(character: Character, stats: CharacterStats, onUpdate: (
             onSelect = { newRace -> onUpdate { it.copy(raceId = newRace.id, flexibleBonuses = emptySet()) } },
             modifier = Modifier.fillMaxWidth(),
         )
-        HelpText(race.description)
+        HelpText(race.description.firstSentence())
         val bonusText = race.bonuses.entries.joinToString(", ") { (a, v) -> "${a.short} +$v" }
         Text(
             "$bonusText • ${race.size} • Deslocamento ${formatMeters(race.speedMeters)}",
@@ -517,7 +481,6 @@ private fun RaceSection(character: Character, stats: CharacterStats, onUpdate: (
                 }
             }
         }
-        HelpText("Traços: ${race.traits.joinToString(", ")}. Idiomas: ${race.languages}.")
-        HelpText("Os bônus da raça são somados nos atributos automaticamente.")
+        HelpText("Traços: ${race.traits.joinToString(", ")} • Idiomas: ${race.languages}")
     }
 }

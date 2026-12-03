@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Visibility
@@ -25,7 +26,10 @@ import com.reisarthurdev.fichamaker.data.model.FmAttribute
 import com.reisarthurdev.fichamaker.data.model.FmSave
 import com.reisarthurdev.fichamaker.data.model.FmSkill
 import com.reisarthurdev.fichamaker.data.model.NamedEntry
+import com.reisarthurdev.fichamaker.data.model.brutalSheet
 import com.reisarthurdev.fichamaker.data.model.fmSheet
+import com.reisarthurdev.fichamaker.data.rules.BrutalRules
+import com.reisarthurdev.fichamaker.data.rules.BrutalStats
 import com.reisarthurdev.fichamaker.data.model.monsterSheet
 import com.reisarthurdev.fichamaker.data.rules.FmStats
 import com.reisarthurdev.fichamaker.data.rules.MonsterStats
@@ -135,6 +139,32 @@ internal fun FmSheetViewer(character: Character, photo: ByteArray?, modifier: Mo
         EntriesCard("Talentos", sheet.talents)
         EntriesCard("Votos de restrição", sheet.vows)
         EntriesCard("Inventário", sheet.inventory, amountPrefix = "×")
+    }
+}
+
+/** Ficha de Brutal, só leitura (vista na sala): o que a Diretora precisa ver de relance. */
+@Composable
+internal fun BrutalSheetViewer(character: Character, photo: ByteArray?, modifier: Modifier) {
+    val sheet = character.brutalSheet
+    val stats = remember(sheet) { BrutalStats(sheet) }
+    TabColumn(modifier) {
+        ViewerHeader(character, photo)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatTile("Dados", "${sheet.dice}/${BrutalRules.MAX_DICE}", Icons.Filled.Casino, Modifier.weight(1f))
+            StatTile("Fuga", "${sheet.escapeDice}", Icons.AutoMirrored.Filled.DirectionsRun, Modifier.weight(1f))
+            StatTile("Tensão", "${sheet.tension}", Icons.Filled.Bolt, Modifier.weight(1f))
+        }
+        SectionCard("Estado") {
+            InfoLine("Ferida", "${sheet.wound}" + if (stats.dead) " (morta)" else "")
+            InfoLine("Sequela", "${sheet.sequela}")
+            InfoLine("Especialidades", stats.archetype.specialties.joinToString { it.label + if (it in sheet.incapacitated) " (incapacitada)" else "" })
+        }
+        val abilities = stats.archetype.abilities.filter { it.name in sheet.abilities }
+        if (abilities.isNotEmpty()) {
+            SectionCard("Habilidades") { abilities.forEach { InfoLine(it.name, it.summary) } }
+        }
+        EntriesCard("De outros arquétipos", sheet.borrowedAbilities)
+        EntriesCard("Recursos", sheet.resources, amountPrefix = "usos ")
     }
 }
 

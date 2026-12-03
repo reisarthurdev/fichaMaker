@@ -108,7 +108,7 @@ class EditorViewModel(
         return when (current.sheetType) {
             SheetType.DND -> named.copy(maxHp = CharacterStats(current).baseMaxHp)
             SheetType.FM -> named.copy(fm = current.fmSheet.copy(maxHp = FmStats(current.fmSheet).maxHp))
-            SheetType.MONSTER -> named
+            SheetType.MONSTER, SheetType.BRUTAL -> named
         }
     }
 

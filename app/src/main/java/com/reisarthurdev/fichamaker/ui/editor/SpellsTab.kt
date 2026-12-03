@@ -72,6 +72,7 @@ import com.reisarthurdev.fichamaker.data.rules.CharacterStats
 import com.reisarthurdev.fichamaker.data.rules.Rules
 import com.reisarthurdev.fichamaker.ui.components.DropdownField
 import com.reisarthurdev.fichamaker.ui.components.HelpText
+import com.reisarthurdev.fichamaker.ui.components.firstSentence
 import com.reisarthurdev.fichamaker.ui.components.SectionCard
 import com.reisarthurdev.fichamaker.ui.components.StatTile
 import com.reisarthurdev.fichamaker.ui.components.TabColumn
@@ -105,18 +106,12 @@ fun SpellsTab(
                     StatTile("Ataque mágico", Rules.formatModifier(info.attackBonus), Icons.Filled.GpsFixed, Modifier.weight(1f))
                 }
             }
-            HelpText(
-                "Atributo: o que move sua magia. " +
-                    "CD: número que o alvo precisa igualar na resistência pra evitar o efeito (8 + proficiência + modificador). " +
-                    "Ataque mágico: somado ao d20 em magias que pedem jogada de ataque.",
-            )
             if (!stats.isMulticlass) {
                 val note = stats.dndClass.castingNote.ifBlank {
                     "Sua subclasse conhece algumas magias de mago, escolhidas principalmente de escolas específicas."
                 }
-                HelpText(note)
+                HelpText(note.firstSentence())
             } else if (stats.castings.size > 1) {
-                HelpText("Multiclasse: os espaços de magia somam os níveis de conjurador das classes; cada magia usa o atributo da classe que a ensinou.")
             }
             val prepared = character.spells.count { it.level > 0 && it.prepared }
             stats.castings.forEach { (source, info) ->
@@ -135,7 +130,6 @@ fun SpellsTab(
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (prepared > totalLimit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                HelpText("Marque as magias preparadas hoje na lista abaixo. Truques não contam.")
             }
         }
 
@@ -147,11 +141,7 @@ fun SpellsTab(
                     TextButton(onClick = { onUpdate { it.copy(slotsUsed = List(9) { 0 }) } }) { Text("Restaurar") }
                 },
             ) {
-                HelpText(
-                    "Cada magia de 1º círculo ou mais gasta um espaço do mesmo círculo ou maior (em maior, costuma ficar mais forte). " +
-                        (if (pact) "Os de pacto voltam em descanso curto. " else "Voltam no descanso longo. ") +
-                        "Toque num círculo cheio para marcar como gasto.",
-                )
+                HelpText(if (pact) "Voltam no descanso curto. Toque para marcar como gasto." else "Toque para marcar como gasto.")
                 stats.spellSlots.forEachIndexed { index, total ->
                     if (total > 0) {
                         val used = character.slotsUsed.getOrElse(index) { 0 }.coerceAtMost(total)
@@ -192,7 +182,7 @@ fun SpellsTab(
                 title = "Espaços de Magia de Pacto",
                 action = { TextButton(onClick = { onUpdate { it.copy(pactSlotsUsed = 0) } }) { Text("Restaurar") } },
             ) {
-                HelpText("Do bruxo, separados dos outros: todos de ${slotLevel}º círculo e voltam no descanso curto.")
+                HelpText("${slotLevel}º círculo • voltam no descanso curto")
                 val used = character.pactSlotsUsed.coerceAtMost(total)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(levelLabel(slotLevel), Modifier.width(96.dp))
@@ -214,11 +204,7 @@ fun SpellsTab(
         }
 
         if (stats.canCastSpells) {
-            HelpText(
-                (if (stats.hasCantrips) "Truques podem ser conjurados à vontade, sem gastar espaço. " else "") +
-                    "Registre as magias que o personagem conhece ou tem no grimório. " +
-                    "Agora dá pra adicionar até o ${stats.maxSpellLevel}º círculo.",
-            )
+            HelpText("Até o ${stats.maxSpellLevel}º círculo")
         }
         Button(
             onClick = { showCatalog = true },

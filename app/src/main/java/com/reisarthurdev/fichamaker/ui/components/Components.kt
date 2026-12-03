@@ -250,7 +250,8 @@ fun <T> DropdownField(
             options.forEach { option ->
                 DropdownMenuItem(
                     text = {
-                        val description = optionDescription?.invoke(option)
+                        // Só a 1ª frase no menu: a descrição completa aparece embaixo do campo, se houver.
+                        val description = optionDescription?.invoke(option)?.firstSentence()
                         if (description.isNullOrBlank()) {
                             Text(optionLabel(option))
                         } else {
@@ -313,4 +314,10 @@ fun AvatarImage(model: Any?, name: String, size: Dp, modifier: Modifier = Modifi
             )
         }
     }
+}
+
+/** Primeira frase do texto ("Bardo inspira aliados. Usa música..." → "Bardo inspira aliados."). */
+fun String.firstSentence(): String {
+    val end = Regex("""[.!?](\s+)(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ])""").find(this)?.range?.first ?: return this
+    return substring(0, end + 1)
 }

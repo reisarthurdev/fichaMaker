@@ -48,6 +48,7 @@ fun SheetViewer(character: Character, photo: ByteArray?, modifier: Modifier = Mo
         SheetType.DND -> DndSheetViewer(character, photo, modifier)
         SheetType.MONSTER -> MonsterSheetViewer(character, photo, modifier)
         SheetType.FM -> FmSheetViewer(character, photo, modifier)
+        SheetType.BRUTAL -> BrutalSheetViewer(character, photo, modifier)
     }
 }
 

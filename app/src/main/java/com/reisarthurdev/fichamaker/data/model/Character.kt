@@ -91,6 +91,7 @@ data class Character(
     /** Dados próprios de cada tipo; só o do [sheetType] é preenchido. */
     val monster: MonsterSheet? = null,
     val fm: FmSheet? = null,
+    val brutal: BrutalSheet? = null,
 
     // Básico
     val name: String = "",
