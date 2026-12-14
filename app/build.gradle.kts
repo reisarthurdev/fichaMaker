@@ -26,6 +26,9 @@ android {
         targetSdk = 35
         versionCode = buildNumber
         versionName = "1.0.$buildNumber"
+        // O app é só em português: corta as traduções de outros idiomas que vêm nas bibliotecas
+        // (inglês fica como reserva para os textos internos do Android).
+        resourceConfigurations += listOf("pt", "en")
     }
 
     signingConfigs {
@@ -63,6 +66,22 @@ android {
     buildFeatures {
         compose = true
     }
+    packaging {
+        resources {
+            // Metadados de bibliotecas que o app nunca lê em tempo de execução (sem kotlin-reflect).
+            excludes += listOf(
+                "/META-INF/{AL2.0,LGPL2.1}",
+                "/META-INF/*.version",
+                "/kotlin/**",
+                "DebugProbesKt.bin",
+            )
+        }
+    }
+    // Bloco de dependências assinado pelo Google Play; inútil num APK distribuído pelo GitHub.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
 }
 
 dependencies {
@@ -76,5 +95,4 @@ dependencies {
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.kotlinx.serialization.json)
-    implementation(libs.coil.compose)
 }

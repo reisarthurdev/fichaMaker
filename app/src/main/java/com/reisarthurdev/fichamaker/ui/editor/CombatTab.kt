@@ -31,7 +31,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.reisarthurdev.fichamaker.data.model.Character
 import com.reisarthurdev.fichamaker.data.rules.CharacterStats
-import com.reisarthurdev.fichamaker.data.rules.Feature
 import com.reisarthurdev.fichamaker.data.rules.Rules
 import com.reisarthurdev.fichamaker.data.rules.formatMeters
 import com.reisarthurdev.fichamaker.ui.components.HelpText

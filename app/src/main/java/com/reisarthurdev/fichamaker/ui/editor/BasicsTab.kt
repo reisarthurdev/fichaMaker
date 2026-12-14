@@ -61,8 +61,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.remember
 import com.reisarthurdev.fichamaker.data.rules.SubclassFeatures
-import androidx.compose.ui.draw.alpha
-import androidx.compose.foundation.layout.width
 
 @Composable
 fun BasicsTab(

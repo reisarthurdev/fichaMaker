@@ -49,7 +49,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
+import android.graphics.ImageDecoder
+import android.util.LruCache
+import androidx.compose.foundation.Image
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalDensity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.nio.ByteBuffer
 import com.reisarthurdev.fichamaker.data.storage.PhotoStorage
 import java.io.File
 
@@ -291,6 +300,8 @@ fun Avatar(photoFile: String?, name: String, size: Dp, modifier: Modifier = Modi
  */
 @Composable
 fun AvatarImage(model: Any?, name: String, size: Dp, modifier: Modifier = Modifier) {
+    val sizePx = with(LocalDensity.current) { size.roundToPx() }
+    val bitmap = rememberAvatarBitmap(model, sizePx)
     Box(
         modifier = modifier
             .size(size)
@@ -298,15 +309,16 @@ fun AvatarImage(model: Any?, name: String, size: Dp, modifier: Modifier = Modifi
             .background(MaterialTheme.colorScheme.primaryContainer),
         contentAlignment = Alignment.Center,
     ) {
-        if (model != null) {
-            AsyncImage(
-                model = model,
+        when {
+            bitmap != null -> Image(
+                bitmap = bitmap,
                 contentDescription = "Foto de $name",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
-        } else {
-            Text(
+            // Tem foto mas ainda está carregando: fica só o fundo, sem piscar a inicial.
+            model != null -> Unit
+            else -> Text(
                 text = name.trim().firstOrNull()?.uppercase() ?: "?",
                 fontSize = (size.value * 0.42f).sp,
                 fontWeight = FontWeight.Bold,
@@ -314,6 +326,62 @@ fun AvatarImage(model: Any?, name: String, size: Dp, modifier: Modifier = Modifi
             )
         }
     }
+}
+
+/**
+ * Carrega a foto fora da thread principal, já reduzida ao tamanho em que aparece, e guarda
+ * em memória: rolar a lista de fichas não decodifica a mesma foto de novo.
+ * Substitui a biblioteca Coil, que trazia OkHttp junto só para ler arquivos locais.
+ */
+@Composable
+private fun rememberAvatarBitmap(model: Any?, sizePx: Int): ImageBitmap? {
+    // Calculada uma vez por foto: o hash dos bytes da sala não roda a cada recomposição.
+    val key = remember(model, sizePx) {
+        when (model) {
+            // A data de modificação entra na chave: foto trocada com o mesmo nome não fica velha.
+            is File -> "${model.path}:${model.lastModified()}:$sizePx"
+            is ByteArray -> "${model.contentHashCode()}:${model.size}:$sizePx"
+            else -> null
+        }
+    }
+    val bitmap by produceState(initialValue = key?.let(AvatarCache::get), key) {
+        if (value == null && key != null) {
+            value = withContext(Dispatchers.IO) { AvatarCache.decode(model, sizePx) }?.also { AvatarCache.put(key, it) }
+        }
+    }
+    return bitmap
+}
+
+private object AvatarCache {
+    /** Até 8 MB de fotos decodificadas; as menos usadas saem primeiro. */
+    private val cache = object : LruCache<String, ImageBitmap>(8 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
+    }
+
+    fun get(key: String): ImageBitmap? = cache.get(key)
+
+    fun put(key: String, bitmap: ImageBitmap) {
+        cache.put(key, bitmap)
+    }
+
+    /** Decodifica reduzindo até o lado menor caber em [sizePx] (o corte é circular, então basta ele). */
+    fun decode(model: Any?, sizePx: Int): ImageBitmap? = runCatching {
+        val source = when (model) {
+            is File -> ImageDecoder.createSource(model)
+            is ByteArray -> ImageDecoder.createSource(ByteBuffer.wrap(model))
+            else -> return null
+        }
+        ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            val shortest = minOf(info.size.width, info.size.height)
+            if (shortest > sizePx) {
+                val scale = sizePx.toFloat() / shortest
+                decoder.setTargetSize(
+                    (info.size.width * scale).toInt().coerceAtLeast(1),
+                    (info.size.height * scale).toInt().coerceAtLeast(1),
+                )
+            }
+        }.asImageBitmap()
+    }.getOrNull()
 }
 
 /** Primeira frase do texto ("Bardo inspira aliados. Usa música..." → "Bardo inspira aliados."). */

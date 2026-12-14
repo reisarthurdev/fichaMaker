@@ -52,7 +52,6 @@ import com.reisarthurdev.fichamaker.ui.components.IntField
 import com.reisarthurdev.fichamaker.ui.components.LabeledRow
 import com.reisarthurdev.fichamaker.ui.components.SectionCard
 import com.reisarthurdev.fichamaker.ui.components.Stepper
-import com.reisarthurdev.fichamaker.ui.components.TextAreaField
 
 /** O que toda aba "Básico" precisa para foto e nome, seja qual for o tipo de ficha. */
 class SheetIdentity(
